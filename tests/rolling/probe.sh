@@ -69,6 +69,7 @@ if runuser -u tester -- /usr/bin/ayusos-software-plan; then exit 1; fi
 mv probe.disabled probe.db
 test "$(cat /opt/ayusos-test/value)" = 1
 echo REAL_NETWORK_FAILURE_BLOCKED
+printf '%s\n' "$news" > /probe/lab-feed
 /usr/lib/ayusos/software-commit "$token" "$news" | tee /tmp/applied
 python - "$token" <<'CHECK'
 import sys,json
@@ -83,3 +84,23 @@ else
     test ! -e /.snapshots
 fi
 echo "REAL_SIGNED_PROBE_UPGRADED $token"
+
+for version in 3; do
+    cat >/home/tester/probe/PKGBUILD <<PKG
+pkgname=ayusos-software-probe
+pkgver=$version
+pkgrel=1
+arch=(any)
+license=(MIT)
+package() {
+    install -d "\$pkgdir/opt/ayusos-test"
+    echo '$version' >"\$pkgdir/opt/ayusos-test/value"
+}
+PKG
+    (cd /home/tester/probe; runuser -u tester -- env HOME=/home/tester makepkg --cleanbuild --noconfirm)
+    archive=ayusos-software-probe-$version-1-any.pkg.tar.zst
+    cp /home/tester/probe/"$archive" .
+    gpg --batch --detach-sign "$archive"
+    repo-add -s -k "$key" probe.db.tar.gz "$archive"
+    if [[ $version == 1 ]]; then pacman -Syu --noconfirm ayusos-software-probe; fi
+done

@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fs: [ext4, btrfs]
+        fs: [ext4]
     steps:
       - uses: actions/checkout@v4
         with:

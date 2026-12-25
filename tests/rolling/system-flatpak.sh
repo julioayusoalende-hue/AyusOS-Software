@@ -45,6 +45,13 @@ expected=$(flatpak --system remote-info --show-commit ayus-lab org.ayusos.PlanAp
 [[ $expected =~ ^[0-9a-f]{64}$ && $expected != "$before" ]]
 # Exercise the ordinary user's system helper through a real logind session.
 install -d -o tester -g tester /run/flat-test
+# Throwaway administrative account in this disconnected-from-production
+# test guest. The password is random and never enters job output.
+usermod -aG wheel tester
+install -m600 -o tester /dev/null /run/flat-test/credential
+openssl rand -hex 18 | tr -d '\n' >/run/flat-test/credential
+{ printf 'tester:'; cat /run/flat-test/credential; echo; } | chpasswd
+install -m755 /root/gui.sh /run/flat-test/gui.sh
 cat > /home/tester/.bash_profile <<'LOGIN'
 if [[ $(tty) == /dev/tty1 ]]; then
     exec >/run/flat-test/output 2>&1
@@ -62,6 +69,8 @@ PY
 )
     /usr/bin/ayusos-flatpak-plan --apply-system-plan "$token"
     echo SYSTEM_FLATPAK_CONFIRMED
+    set +x
+    xvfb-run -a -s '-screen 0 1280x900x24' /run/flat-test/gui.sh
     exit
 fi
 LOGIN
@@ -74,9 +83,10 @@ Restart=no
 UNIT
 systemctl daemon-reload
 systemctl restart getty@tty1.service
-for i in {1..45}; do [[ -e /run/flat-test/done ]] && break; sleep 1; done
+for i in {1..225}; do [[ -e /run/flat-test/done ]] && break; sleep 1; done
 journalctl -b -u flatpak-system-helper -u getty@tty1 --no-pager | tail -24
 cat /run/flat-test/output
+grep -Fxq GRAPHICAL_PACMAN_AUTH_PASS /run/flat-test/output
 grep -Fxq SYSTEM_FLATPAK_CONFIRMED /run/flat-test/output
 test "$(flatpak --system info --show-commit org.ayusos.PlanApp)" = "$expected"
 echo "SYSTEM_FLATPAK_SIGNED_PASS $expected"
