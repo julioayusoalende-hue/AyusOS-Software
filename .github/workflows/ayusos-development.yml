@@ -33,7 +33,7 @@ jobs:
           sed -i '/^\[options\]/a DisableSandboxNetwork' /etc/pacman.conf
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja git pkgconf \
-            python qt6-base qt6-declarative qt6-svg qt6-tools appstream-qt pacman pacman-contrib gnupg elfutils vulkan-headers \
+            python qt6-base qt6-declarative qt6-svg qt6-tools appstream-qt pacman pacman-contrib gnupg flatpak ostree elfutils vulkan-headers \
             xorg-server-xvfb xorg-xauth xdotool imagemagick tesseract tesseract-data-eng ttf-dejavu
 
       - uses: actions/checkout@v7
@@ -74,6 +74,10 @@ jobs:
       - name: Real signed local repository preview (disposable container)
         shell: bash
         run: bash tests/ayus_plan_real_lab.sh /tmp/ayusos-gui-smoke
+
+      - name: Real signed Flatpak preview and permission change
+        shell: bash
+        run: bash tests/ayus_flatpak_real_lab.sh /tmp/ayusos-gui-smoke
 
       - uses: actions/upload-artifact@v4
         if: always()

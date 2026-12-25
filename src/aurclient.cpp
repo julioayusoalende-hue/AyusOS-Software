@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "aurclient.hpp"
+#include "ayusaurplan.hpp"
 #include "gitoutput.hpp"
 #include "memory.hpp"
 #include "packagelist.hpp"
@@ -124,9 +125,23 @@ TreeDigests treeDigests(const QString& directory, bool contents) {
         const QFileInfo info(root.filePath(relative));
         add(relative.toUtf8());
         add(QByteArrayView("\0", 1));
+        // Preserve executable and other mode bits in the reviewed tree identity.
+        add(QByteArray::number(static_cast<unsigned int>(info.permissions().toInt())));
+        add(QByteArrayView("\0", 1));
         if (info.isSymLink()) {
+            // A link outside the checkout could fetch unreviewed content or
+            // mutate after the digest. Only internal regular file links are safe to inspect.
+            const auto target = QFileInfo(info.symLinkTarget());
+            const auto absoluteRoot = QFileInfo(directory).canonicalFilePath();
+            if (absoluteRoot.isEmpty()) return {};
+            const auto canonicalRoot = absoluteRoot + u'/';
+            const auto canonicalTarget = target.canonicalFilePath();
+            if (!target.isFile() || !canonicalTarget.startsWith(canonicalRoot) ||
+                canonicalTarget.startsWith(canonicalRoot + u".git/"_s)) return {};
             add("link:");
-            add(info.symLinkTarget().toUtf8());
+            add(root.relativeFilePath(canonicalTarget).toUtf8());
+        } else if (!info.isFile() && !info.isDir()) {
+            return {};
         } else if (info.isDir()) {
             add("dir");
         } else if (total += info.size(); total > MAX_BYTES) {
@@ -746,6 +761,35 @@ std::expected<QStringList, QString> AurClient::buildDirectories(const QStringLis
     }
     directories.removeDuplicates();
     return directories;
+}
+
+std::expected<QJsonObject, QString> AurClient::reviewedPlan(const QStringList& names) const {
+    // The usual AUR review remains authoritative. Never treat a tray name,
+    // PKGBUILD scanner result or previous upstream commit as fresh approval.
+    if (names.isEmpty() || !m_problems.isEmpty()) return std::unexpected(tr("No se pudo confirmar la propuesta AUR."));
+    QStringList wanted = m_planTargets;
+    for (const auto& dependency : m_plan) wanted << dependency.name;
+    wanted.removeDuplicates();
+    wanted.sort();
+    auto actual = names;
+    actual.removeDuplicates();
+    actual.sort();
+    if (actual != wanted || actual.size() != names.size()) return std::unexpected(tr("La propuesta AUR ha cambiado. Revísala de nuevo."));
+    if (const auto reason = blockedReason(actual,true); !reason.isEmpty()) return std::unexpected(reason);
+    std::vector<ayusos::ReviewedAurRecipe> rows;
+    for (const auto& name : actual) {
+        const auto info = m_planInfo.value(name);
+        const auto checkout = m_checkouts.value(info.pkgbase);
+        const auto sourceInfo = pkgscan::readText(checkout.directory + u"/.SRCINFO"_s);
+        if (!sourceInfo || sourceInfo->isEmpty()) return std::unexpected(tr("No se pudo verificar la receta AUR."));
+        const bool moving = buildsNewestSource(info.pkgbase) || pkgscan::trackedGitSource(*sourceInfo).has_value();
+        rows.push_back({name, info.pkgbase, installedAurVersion(name), info.version,
+                        checkout.version, checkout.commit, QString::fromLatin1(checkout.digest.toHex()),
+                        m_needs.value(name), moving});
+    }
+    const auto result = ayusos::reviewedAurIdentity(std::move(rows));
+    if (!result) return std::unexpected(tr("La identidad de la receta AUR no coincide con lo revisado."));
+    return *result;
 }
 
 QString AurClient::buildWorkingDirectory() const {

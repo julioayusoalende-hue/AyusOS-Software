@@ -17,6 +17,8 @@ Item {
         && preflight.cache?.state === "clear"
         && (preflight.arch_news?.state === "clear" || preflight.arch_news?.state === "attention")
         && (preflight.repository_plan?.state === "clear" || preflight.repository_plan?.state === "attention")
+        && (preflight.flatpak_plan?.state === "clear" || preflight.flatpak_plan?.state === "attention"
+            || (preflight.flatpak_plan?.state === "not_installed" && !(report.groups?.flatpak || []).length))
         && !Backend.updateNotice.checking && !Backend.updateNotice.failed
     readonly property bool transactionActive: Backend.transaction.state === Transaction.Running
         || Backend.transaction.state === Transaction.Planning
@@ -107,6 +109,24 @@ Item {
                 width: parent.width
                 visible: root.preflight.repository_plan?.state === "attention"
                 text: qsTr("Hay cambios especiales que requieren revisar la propuesta antes de aceptarla.")
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.flatpak_plan?.state === "failed"
+                text: root.preflight.flatpak_plan?.message || ""
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.flatpak_plan?.state === "clear" || root.preflight.flatpak_plan?.state === "attention"
+                text: qsTr("Propuesta de Flatpak: %n aplicación(es) o runtime(s).", "", root.preflight.flatpak_plan?.operations || 0)
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.flatpak_plan?.state === "attention"
+                text: qsTr("Hay cambios de permisos u otros cambios especiales en Flatpak que requieren atención.")
                 wrapMode: Text.WordWrap
             }
             Muted {

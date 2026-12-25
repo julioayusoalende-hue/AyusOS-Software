@@ -9,7 +9,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from preflight import (cache_check, doctor_check, news_check, parse_news, official_url, repository_plan,
+from preflight import (cache_check, doctor_check, news_check, parse_news, official_url, repository_plan, flatpak_plan,
                        MAX_XML, MIN_CACHE)
 
 TITLE = "A new update"
@@ -138,6 +138,40 @@ class PreflightTest(unittest.TestCase):
                        SimpleNamespace(returncode=0, stdout="[]"),
                        SimpleNamespace(returncode=0, stdout='{"protocol":99}')):
             self.assertEqual(repository_plan(lambda args, timeout: result)["state"], "failed")
+
+
+    def test_flatpak_not_installed(self):
+        def forbidden(*args, **kwargs):
+            self.fail("command must not be launched")
+        self.assertEqual(flatpak_plan(forbidden,lambda: False)["state"],"not_installed")
+
+    def test_flatpak_scopes_exact_and_attention(self):
+        def scope(name, rows, attention):
+            plan=[1,name,"a"*64,rows]
+            return {"scope":name,"id":hashlib.sha256(json.dumps(plan,separators=(",",":")).encode()).hexdigest(),
+                    "plan":plan,"needs_attention":attention}
+        row=["user","app/org.example.App/x86_64/stable","update","flathub","a"*64,"b"*64,
+             "c"*64,"d"*64,"e"*64,"f"*64,"0"*64,True,True,True,False]
+        report={"protocol":1,"state":"ready","scopes":[scope("user",[row],True),scope("system:default",[],False)],"needs_attention":True}
+        def run(args, timeout):
+            self.assertEqual(args,["/usr/bin/ayusos-flatpak-plan"])
+            return SimpleNamespace(returncode=0,stdout=json.dumps(report))
+        outcome=flatpak_plan(run,lambda: True)
+        self.assertEqual(outcome["state"],"attention")
+        self.assertEqual(outcome["operations"],1)
+        report["scopes"].pop()
+        self.assertEqual(flatpak_plan(run,lambda: True)["state"],"failed")
+
+    def test_flatpak_empty_both_scopes(self):
+        scopes=[]
+        for name in ("user","system:default"):
+            plan=[1,name,"a"*64,[]]
+            scopes.append({"scope":name,"id":hashlib.sha256(json.dumps(plan,separators=(",",":")).encode()).hexdigest(),
+                           "plan":plan,"needs_attention":False})
+        report={"protocol":1,"state":"ready","scopes":scopes,"needs_attention":False}
+        result=flatpak_plan(lambda args,timeout:SimpleNamespace(returncode=0,stdout=json.dumps(report)),lambda:True)
+        self.assertEqual(result["state"],"clear")
+        self.assertEqual(result["operations"],0)
 
 
 if __name__ == "__main__":

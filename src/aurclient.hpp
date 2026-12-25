@@ -7,6 +7,7 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QJsonObject>
 #include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -190,6 +191,9 @@ class AurClient : public QObject {
     Q_INVOKABLE [[nodiscard]] QString blockedReason(const QStringList& names, bool verifyContents = false) const;
     /// The reviewed checkouts of `names`, verified file by file, or why they cannot be built.
     [[nodiscard]] std::expected<QStringList, QString> buildDirectories(const QStringList& names) const;
+    /// Full native-flow identity for exactly the reviewed target/dependency closure.
+    /// No build is started and a moving VCS source is clearly flagged.
+    [[nodiscard]] std::expected<QJsonObject, QString> reviewedPlan(const QStringList& names) const;
     /// An empty directory to run the build from.
     [[nodiscard]] QString buildWorkingDirectory() const;
     /// Re-evaluates the installed state after a transaction.

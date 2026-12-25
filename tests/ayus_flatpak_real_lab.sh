@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Disposable CI container only; local signed Flatpak fixtures are never run.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && $(id -u) == 0 ]]
+out=$(realpath -- "${1:?Indica dónde guardar resultados de prueba}")
+test -x /usr/bin/ayusos-flatpak-plan
+test -d /home/ayus-test
+root=$(mktemp -d /tmp/ayus-flatpak-fixture.XXXXXX)
+chmod 755 "$root"
+trap 'rm -rf -- "$root"' EXIT
+export GNUPGHOME="$root/gnupg"
+install -d -m700 "$GNUPGHOME"
+gpg --batch --passphrase '' --quick-generate-key 'AyusOS disposable flatpak test' ed25519 sign 0
+fingerprint=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr" {print $10;exit}')
+[[ $fingerprint =~ ^[0-9A-F]{40}$ ]]
+gpg --batch --export "$fingerprint" > "$root/lab-key.gpg"
+chmod 644 "$root/lab-key.gpg"
+for name in data config cache runtime; do
+    install -d -m700 -o ayus-test -g ayus-test "$root/user-$name"
+done
+testuser() {
+    runuser -u ayus-test -- env HOME=/home/ayus-test XDG_DATA_HOME="$root/user-data" \
+      XDG_CONFIG_HOME="$root/user-config" XDG_CACHE_HOME="$root/user-cache" \
+      XDG_RUNTIME_DIR="$root/user-runtime" "$@"
+}
+mkdir -p "$root/runtime/usr/share/ayusos-plan" "$root/app/files/bin" "$root/app/export"
+printf 'fixture\n' > "$root/runtime/usr/share/ayusos-plan/value"
+cat > "$root/runtime/metadata" <<'META'
+[Runtime]
+name=org.ayusos.PlanRuntime
+runtime=org.ayusos.PlanRuntime/x86_64/stable
+sdk=org.ayusos.PlanRuntime/x86_64/stable
+META
+flatpak build-export --runtime --arch=x86_64 --gpg-sign="$fingerprint" \
+    --gpg-homedir="$GNUPGHOME" "$root/repo" "$root/runtime" stable
+build_app() {
+    local version=$1 permissions=$2
+    printf '#!/bin/sh\n# test fixture %s\nexit 0\n' "$version" > "$root/app/files/bin/fixture"
+    chmod 755 "$root/app/files/bin/fixture"
+    cat > "$root/app/metadata" <<META
+[Application]
+name=org.ayusos.PlanApp
+runtime=org.ayusos.PlanRuntime/x86_64/stable
+sdk=org.ayusos.PlanRuntime/x86_64/stable
+command=fixture
+[Context]
+sockets=wayland;
+filesystems=$permissions;
+META
+    flatpak build-export --arch=x86_64 --gpg-sign="$fingerprint" \
+      --gpg-homedir="$GNUPGHOME" "$root/repo" "$root/app" stable
+    flatpak build-update-repo --gpg-sign="$fingerprint" --gpg-homedir="$GNUPGHOME" "$root/repo"
+}
+build_app 1 home
+chmod -R a+rX "$root/repo"
+testuser flatpak --user remote-add --gpg-import="$root/lab-key.gpg" ayus-lab "file://$root/repo"
+testuser flatpak --user install --noninteractive ayus-lab runtime/org.ayusos.PlanRuntime/x86_64/stable app/org.ayusos.PlanApp/x86_64/stable
+old=$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)
+[[ $old =~ ^[0-9a-f]{64}$ ]]
+build_app 2 home
+chmod -R a+rX "$root/repo"
+testuser /usr/bin/ayusos-flatpak-plan > "$out/flatpak-plan-normal.json"
+expected=$(ostree --repo="$root/repo" rev-parse app/org.ayusos.PlanApp/x86_64/stable)
+python - "$out/flatpak-plan-normal.json" "$old" "$expected" <<'PY'
+import json,sys
+report=json.load(open(sys.argv[1]))
+assert report["state"] == "ready" and not report["needs_attention"], report
+user=next(i for i in report["scopes"] if i["scope"]=="user")
+op=next(i for i in user["plan"][3] if i[1]=="app/org.ayusos.PlanApp/x86_64/stable")
+assert op[4:6] == sys.argv[2:4], op
+assert op[11] is True and op[12] is False and op[13] is False, op
+PY
+test "$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)" == "$old"
+plan_id=$(python - "$out/flatpak-plan-normal.json" <<'PY2'
+import json,sys
+report=json.load(open(sys.argv[1]))
+print(next(i["id"] for i in report["scopes"] if i["scope"]=="user"))
+PY2
+)
+# A different plan must not launch even an otherwise ordinary update.
+set +e
+testuser /usr/bin/ayusos-flatpak-plan --apply-user-plan "$(printf '%064d' 0)" > "$out/flatpak-reject-wrong-plan.json"
+rc=$?
+set -e
+test "$rc" -eq 5
+test "$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)" == "$old"
+# Execute the actual, exact user-scope plan through libflatpak.
+testuser /usr/bin/ayusos-flatpak-plan --apply-user-plan "$plan_id" > "$out/flatpak-applied.json"
+grep -Fq '"state":"applied"' "$out/flatpak-applied.json"
+test "$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)" == "$expected"
+old="$expected"
+build_app 3 host
+chmod -R a+rX "$root/repo"
+testuser /usr/bin/ayusos-flatpak-plan > "$out/flatpak-plan-permissions.json"
+python - "$out/flatpak-plan-permissions.json" "$old" <<'PY'
+import json,sys
+report=json.load(open(sys.argv[1]))
+assert report["state"] == "ready" and report["needs_attention"], report
+user=next(i for i in report["scopes"] if i["scope"]=="user")
+op=next(i for i in user["plan"][3] if i[1]=="app/org.ayusos.PlanApp/x86_64/stable")
+assert op[4]==sys.argv[2] and op[12] is True and op[13] is True,op
+PY
+test "$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)" == "$old"
+attention_id=$(python - "$out/flatpak-plan-permissions.json" <<'PY2'
+import json,sys
+report=json.load(open(sys.argv[1]))
+print(next(i["id"] for i in report["scopes"] if i["scope"]=="user"))
+PY2
+)
+set +e
+testuser /usr/bin/ayusos-flatpak-plan --apply-user-plan "$attention_id" > "$out/flatpak-reject-permissions.json"
+rc=$?
+set -e
+test "$rc" -eq 5
+test "$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)" == "$old"
+printf 'AYUSOS_REAL_FLATPAK_EXACT_APPLY_AND_PERMISSIONS_GUARD_PASS\n'

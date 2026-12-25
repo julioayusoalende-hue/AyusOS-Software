@@ -377,7 +377,7 @@ TEST_CASE("upgrade preview records exact identities and questions without approv
     REQUIRE(plan);
     REQUIRE_EQ(plan->add.size(), 2);
     REQUIRE_EQ(plan->remove.size(), 1);
-    auto app = std::ranges::find(plan->add, "app", &pi::alpm::Plan::Package::name);
+    auto app = std::ranges::find(plan->add, std::string{"app"}, &pi::alpm::Plan::Package::name);
     REQUIRE(app != plan->add.end());
     CHECK_EQ(app->previous_version, "1-1");
     CHECK_EQ(app->version, "2-1");

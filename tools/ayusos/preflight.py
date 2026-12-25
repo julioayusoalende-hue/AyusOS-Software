@@ -207,13 +207,76 @@ def repository_plan(run=query) -> dict:
         return gate("failed", "No se pudo preparar una propuesta completa de los paquetes del sistema.")
 
 
+def flatpak_plan(run=query, installed=Path("/usr/bin/flatpak").is_file) -> dict:
+    """Read the typed libflatpak plan, including all user/system scopes."""
+    if not installed():
+        return gate("not_installed", "Flatpak no está instalado.", operations=0)
+    try:
+        result = run(["/usr/bin/ayusos-flatpak-plan"], timeout=180)
+        if result.returncode or len(result.stdout) > 8 * 1024 * 1024:
+            raise ValueError("Flatpak preview incomplete")
+        report = json.loads(result.stdout)
+        if not isinstance(report, dict) or report.get("protocol") != 1 or report.get("state") != "ready":
+            raise ValueError("invalid Flatpak preview")
+        scopes = report.get("scopes")
+        if not isinstance(scopes, list) or not scopes or len(scopes) > 64:
+            raise ValueError("invalid Flatpak scopes")
+        seen = set()
+        operations = 0
+        attention = False
+        for scope in scopes:
+            if not isinstance(scope, dict):
+                raise ValueError("invalid scope")
+            plan, identity, name = (scope.get(key) for key in ("plan", "id", "scope"))
+            if (not isinstance(name, str) or name in seen or
+                    not re.fullmatch(r"user|system:[A-Za-z0-9_.-]{1,256}", name)
+                    or not isinstance(identity, str) or not re.fullmatch(r"[a-f0-9]{64}", identity)
+                    or not isinstance(plan, list) or len(plan) != 4 or plan[0] != 1 or plan[1] != name
+                    or not isinstance(plan[2], str) or not re.fullmatch(r"[a-f0-9]{64}", plan[2])
+                    or not isinstance(plan[3], list) or len(plan[3]) > 20000):
+                raise ValueError("invalid Flatpak scope plan")
+            seen.add(name)
+            canonical = json.dumps(plan, ensure_ascii=False, separators=(",", ":")).encode()
+            if hashlib.sha256(canonical).hexdigest() != identity:
+                raise ValueError("Flatpak plan identity mismatch")
+            scope_attention = False
+            for row in plan[3]:
+                if (not isinstance(row, list) or len(row) != 15 or row[0] != name
+                        or not all(isinstance(v, str) and len(v) <= 1024 and not CONTROLS.search(v) for v in row[:11])
+                        or not all(type(v) is bool for v in row[11:])):
+                    raise ValueError("invalid Flatpak row")
+                scope_attention |= row[13]
+            if type(scope.get("needs_attention")) is not bool or scope_attention != scope["needs_attention"]:
+                raise ValueError("Flatpak attention not reported")
+            attention |= scope_attention
+            operations += len(plan[3])
+        if "user" not in seen or "system:default" not in seen or type(report.get("needs_attention")) is not bool or attention != report["needs_attention"]:
+            raise ValueError("missing Flatpak scopes")
+        return gate("attention" if attention else "clear", "Propuesta completa de aplicaciones Flatpak.",
+                    operations=operations, scopes=scopes)
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError, TypeError):
+        return gate("failed", "No se pudo preparar una propuesta completa de Flatpak.")
+
+
 def preflight(directory: Path) -> dict:
-    doctor = doctor_check()
-    cache = cache_check()
-    news = news_check(directory)
-    plan = repository_plan() if all(g["state"] == "clear" for g in (doctor, cache)) else gate("not_checked")
+    # Each query is read-only. Independent remote checks need not keep the
+    # user waiting one after another, but no package plan runs after a failed
+    # Doctor/cache check.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        doctor_future = pool.submit(doctor_check)
+        cache_future = pool.submit(cache_check)
+        news_future = pool.submit(news_check, directory)
+        doctor, cache = doctor_future.result(), cache_future.result()
+        if all(g["state"] == "clear" for g in (doctor, cache)):
+            plan_future = pool.submit(repository_plan)
+            flatpak_future = pool.submit(flatpak_plan)
+            plan, flatpak = plan_future.result(), flatpak_future.result()
+        else:
+            plan, flatpak = gate("not_checked"), gate("not_checked")
+        news = news_future.result()
     return {"protocol": 1, "doctor": doctor, "cache": cache,
-            "arch_news": news, "repository_plan": plan}
+            "arch_news": news, "repository_plan": plan, "flatpak_plan": flatpak}
 
 
 def main():

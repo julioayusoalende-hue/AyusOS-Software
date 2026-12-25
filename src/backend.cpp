@@ -198,9 +198,13 @@ void Backend::openExistingAyusUpdater() {
     const auto cache = m_ayusPreflightReport.value(u"cache"_s).toMap().value(u"state"_s).toString();
     const auto news = m_ayusPreflightReport.value(u"arch_news"_s).toMap().value(u"state"_s).toString();
     const auto repoPlan = m_ayusPreflightReport.value(u"repository_plan"_s).toMap().value(u"state"_s).toString();
+    const auto flatPlan = m_ayusPreflightReport.value(u"flatpak_plan"_s).toMap().value(u"state"_s).toString();
+    const auto cachedFlat = m_ayusUpdateStatus.value(u"groups"_s).toMap().value(u"flatpak"_s).toList();
+    const bool flatReady = flatPlan == u"clear"_s || flatPlan == u"attention"_s
+        || (flatPlan == u"not_installed"_s && cachedFlat.isEmpty());
     if (ayusChecking() || ayusPreparing() || m_ayusPreflightInput != m_ayusUpdateStatus
         || doctor != u"clear"_s || cache != u"clear"_s || (news != u"clear"_s && news != u"attention"_s)
-        || (repoPlan != u"clear"_s && repoPlan != u"attention"_s)
+        || (repoPlan != u"clear"_s && repoPlan != u"attention"_s) || !flatReady
         || m_updateNotice.checking() || m_updateNotice.failed()
         || m_ayusUpdateStatus.value(u"state"_s).toString() != u"ready"_s
         || m_ayusUpdateStatus.value(u"count"_s).toInt() <= 0
