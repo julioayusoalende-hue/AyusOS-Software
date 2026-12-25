@@ -42,10 +42,27 @@ mount "${loop}p1" "$root/boot"
 pacstrap -C /etc/pacman.conf "$root" base base-devel linux mkinitcpio btrfs-progs e2fsprogs sudo snapper snap-pac \
     ayusos-branding ayusos-control-center ayusos-apps cachyos-keyring "$loader" \
     qt6-base qt6-declarative qt6-svg appstream-qt flatpak pacman-contrib xorg-server-xvfb xorg-xauth ttf-dejavu
-genfstab -U "$root" >>"$root/etc/fstab"
-cp /etc/pacman.conf "$root/etc/"
+# The builder has no udev database for loop partitions. Read the on-disk
+# UUIDs directly and never copy host device names into an installed guest.
+esp_uuid=$(blkid -p -s UUID -o value "${loop}p1")
+root_uuid=$(blkid -p -s UUID -o value "${loop}p2")
+[[ -n $esp_uuid && -n $root_uuid ]]
+opts=defaults
+if [[ $fs == btrfs ]]; then opts=subvol=@,compress=zstd; fi
+printf 'UUID=%s / %s %s 0 0\nUUID=%s /boot vfat umask=0077 0 2\n' "$root_uuid" "$fs" "$opts" "$esp_uuid" > "$root/etc/fstab"
+cat "$root/etc/fstab"
+# Doctor verifies both the official keyring and resolved repository settings.
+gpg --batch --dearmor <key.asc > /tmp/ayusos.gpg
+cmp /tmp/ayusos.gpg "$root/usr/lib/ayusos-control-center/key.gpg"
+install -Dm644 /tmp/ayusos.gpg "$root/usr/share/pacman/keyrings/ayusos.gpg"
+install -Dm644 "$root/usr/lib/ayusos-control-center/ayusos.conf" "$root/etc/pacman.d/ayusos.conf"
+sed '/^\[ayusos\]$/,$d' /etc/pacman.conf > "$root/etc/pacman.conf"
+echo 'Include = /etc/pacman.d/ayusos.conf' >> "$root/etc/pacman.conf"
 cp /etc/pacman.d/{mirrorlist,cachyos-mirrorlist} "$root/etc/pacman.d/"
 cp guest.sh "$root/root/"
+cp probe.sh "$root/root/"
+echo 'ayus-lab' > "$root/etc/hostname"
+
 cat > "$root/etc/systemd/network/10-lab.network" <<'NET'
 [Match]
 Name=en* eth*
@@ -54,7 +71,7 @@ DHCP=ipv4
 NET
 cat > "$root/etc/systemd/system/lab.service" <<'UNIT'
 [Unit]
-After=network-online.target
+After=network-online.target systemd-resolved.service
 Wants=network-online.target
 [Service]
 Type=oneshot
@@ -62,7 +79,7 @@ ExecStart=/bin/bash /root/guest.sh
 ExecStopPost=/usr/bin/systemctl --no-block poweroff
 StandardOutput=journal+console
 StandardError=journal+console
-TimeoutStartSec=14min
+TimeoutStartSec=7min
 [Install]
 WantedBy=multi-user.target
 UNIT
@@ -70,11 +87,11 @@ arch-chroot "$root" bash -e <<'CHROOT'
 useradd -m tester
 systemctl enable systemd-networkd systemd-resolved lab.service
 mkdir -p /etc/mkinitcpio.conf.d
-echo 'MODULES+=(virtio_pci virtio_blk virtio_net btrfs ext4)' >/etc/mkinitcpio.conf.d/lab.conf
+echo 'MODULES+=(virtio_pci virtio_blk virtio_net btrfs ext4 vfat nls_cp437 nls_ascii)' >/etc/mkinitcpio.conf.d/lab.conf
 mkinitcpio -p linux
 CHROOT
 ln -sf /run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
-args="rw root=UUID=$(blkid -s UUID -o value "${loop}p2") rootfstype=$fs $flags console=ttyS0 panic=10 labfs=$fs"
+args="rw root=UUID=$(blkid -s UUID -o value "${loop}p2") rootfstype=$fs $flags console=ttyS0,115200n8 earlyprintk=serial,ttyS0,115200 systemd.show_status=yes panic=10 labfs=$fs"
 if [[ $loader == grub ]]; then
     arch-chroot "$root" grub-install --target=x86_64-efi --removable --efi-directory=/boot --no-nvram
     cat > "$root/boot/grub/grub.cfg" <<CFG

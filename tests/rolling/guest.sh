@@ -16,6 +16,10 @@ if [[ $fs == btrfs ]]; then
 else
     test ! -e /.snapshots
 fi
+for attempt in {1..25}; do
+    if getent hosts raw.githubusercontent.com; then break; fi
+    sleep 1
+done
 pacman -Syu --noconfirm
 pacman -Dk
 # Mount only the candidate files over the installed tree for this boot.
@@ -36,11 +40,12 @@ as_user env QT_QUICK_BACKEND=software xvfb-run -a bash -ec '
   kill "$pid"
 '
 as_user /usr/bin/python3 -I /usr/lib/ayusos/software-postflight.py
+bash /root/probe.sh
 as_user /usr/bin/python3 -I /usr/lib/ayusos/software-preflight.py > /tmp/report
 python - <<'PY'
 import json
 r=json.load(open('/tmp/report'))
-print({k:v.get('state') for k,v in r.items() if isinstance(v,dict)})
+print({k:(v.get('state'),v.get('message')) for k,v in r.items() if isinstance(v,dict)})
 assert r['doctor']['state']=='clear' and r['repository_plan']['state']=='clear'
 PY
 test ! -e /var/lib/pacman/db.lck

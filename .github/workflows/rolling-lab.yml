@@ -32,8 +32,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=51862459541
-          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 37c31296be59b38c227589c92fcc0ed3870f0737
+          id=51863535852
+          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 82225937e3639a8ea2a0f46a1a9df56232f93499
           for i in {1..65}; do
             if gh run download "$id" -n software-stage -D stage; then break; fi
             sleep 10
@@ -44,7 +44,7 @@ jobs:
         run: |
           set -o pipefail
           cp /usr/share/OVMF/OVMF_VARS_4M.fd lab/vars.fd
-          sudo timeout 18m qemu-system-x86_64 -enable-kvm -cpu host -m 4608 -smp 2 -no-reboot -display none \
+          sudo timeout 9m qemu-system-x86_64 -enable-kvm -cpu host -m 4608 -smp 2 -no-reboot -display none \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=lab/vars.fd -serial stdio -nic user,model=virtio-net-pci \
             -drive file=lab/system.raw,format=raw,if=virtio \
