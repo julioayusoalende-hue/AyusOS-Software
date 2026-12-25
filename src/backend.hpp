@@ -16,6 +16,7 @@
 #include <QSettings>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 class IconProvider;
@@ -36,6 +37,9 @@ class Backend : public QObject {
     Q_PROPERTY(int curatedCount READ curatedCount NOTIFY curatedChanged FINAL)
     Q_PROPERTY(int updateCount READ updateCount NOTIFY revisionChanged FINAL)
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
+    Q_PROPERTY(QVariantMap ayusUpdateStatus READ ayusUpdateStatus NOTIFY ayusUpdateStatusChanged FINAL)
+    Q_PROPERTY(bool ayusChecking READ ayusChecking NOTIFY ayusCheckingChanged FINAL)
+    Q_PROPERTY(int ayusUpdateCount READ ayusUpdateCount NOTIFY ayusUpdateStatusChanged FINAL)
     Q_PROPERTY(bool aurEnabled READ aurEnabled WRITE setAurEnabled NOTIFY aurEnabledChanged FINAL)
     Q_PROPERTY(bool paruAvailable READ paruAvailable NOTIFY paruAvailableChanged FINAL)
     /// cachyos-rate-mirrors is installed; looked up again after every database load
@@ -70,6 +74,13 @@ class Backend : public QObject {
     int curatedCount() const { return static_cast<int>(m_curated.size()); }
     int updateCount() const { return m_list.upgradableCount(); }
     bool checkingUpdates() const { return m_checkingUpdates; }
+    QVariantMap ayusUpdateStatus() const { return m_ayusUpdateStatus; }
+    bool ayusChecking() const { return m_ayusCheck.state() != QProcess::NotRunning; }
+    int ayusUpdateCount() const { return m_ayusUpdateStatus.value(QStringLiteral("state")).toString() == QStringLiteral("ready")
+        ? m_ayusUpdateStatus.value(QStringLiteral("count")).toInt() : 0; }
+    Q_INVOKABLE void readAyusUpdateStatus();
+    Q_INVOKABLE void checkAyusUpdates();
+    Q_INVOKABLE void openExistingAyusUpdater();
     bool aurEnabled() const { return m_aurEnabled; }
     void setAurEnabled(bool enabled);
     bool paruAvailable() const { return m_paruAvailable; }
@@ -126,6 +137,8 @@ class Backend : public QObject {
     void revisionChanged();
     void curatedChanged();
     void checkingUpdatesChanged();
+    void ayusUpdateStatusChanged();
+    void ayusCheckingChanged();
     void aurEnabledChanged();
     void paruAvailableChanged();
     void flatpakEnabledChanged();
@@ -159,6 +172,11 @@ class Backend : public QObject {
     IconProvider* m_icons;
     QSettings m_settings;
     QProcess m_checkUpdates;
+    QProcess m_ayusStatusReader;
+    QProcess m_ayusCheck;
+    QVariantMap m_ayusUpdateStatus;
+    qint64 m_ayusFailedAt = 0;
+    QTimer m_ayusStatusPoll;
     QFileSystemWatcher m_dbWatcher;  ///< notices pacman runs outside of this app
     QTimer m_dbChanged;
     catalog::CuratedList m_curatedList;

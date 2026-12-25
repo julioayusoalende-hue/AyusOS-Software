@@ -69,7 +69,7 @@ ApplicationWindow {
 
     function badge(name: string): int {
         switch (name) {
-        case "updates": return Backend.updateCount;
+        case "updates": return Backend.ayusUpdateCount;
         case "aur": return Backend.aur.updateCount;
         case "flatpak": return Backend.flatpak.updateCount;
         case "appimage": return Backend.appImagesEnabled ? Backend.appImages.updateCount : 0;
@@ -172,7 +172,7 @@ ApplicationWindow {
     minimumWidth: 760
     minimumHeight: 520
     visible: true
-    title: qsTr("CachyOS Package Installer")
+    title: "AyusOS Software"
     color: Look.windowClear
 
     // Keep the content background out from under the translucent sidebar.

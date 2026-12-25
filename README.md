@@ -1,3 +1,18 @@
+# AyusOS Software — desarrollo
+
+Fork mantenido por AyusOS de [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller), GPL-3.0-or-later. Conservamos la autoría, la licencia y el historial de upstream.
+
+**Estado:** experimental; esta rama no se distribuye en el repositorio estable de AyusOS.
+
+- Base revisada: CachyOS Package Installer 2.1.0, commit `f34155eedd484ac2036d4121345a243204abd446`.
+- El código se construirá desde una revisión propia fijada, con sus propios recursos, metadatos de empaquetado y versiones. No se sincronizará ni se publicará automáticamente desde CachyOS.
+- Las nuevas versiones de Qt, Pacman/libalpm y las mejoras de upstream se validarán en CI y en una instalación de prueba antes de incorporarlas.
+- La vista de actualizaciones comparte el estado del comprobador estable de AyusOS Update; una consulta incompleta, caducada o fallida nunca significa que el equipo esté al día.
+- Esta primera vista es solo un paso intermedio: lista repositorios, AUR y Flatpak y abre el actualizador existente. No implementa aún la transacción gráfica integral.
+- Objetivo final: propuesta de actualizaciones y una confirmación habitual, con comprobaciones y mantenimiento seguro antes y después; se conserva la intervención explícita solamente para riesgos reales, cambios AUR que requieren revisión y reinicios/servicios. Sin aceptar a ciegas prompts, sin reemplazar configuraciones críticas automáticamente y sin eliminar el actualizador existente hasta validar paridad.
+
+## Documentación original de upstream
+
 # cachyos-packageinstaller
 
 A small app store for CachyOS: browse, install, remove and update packages from

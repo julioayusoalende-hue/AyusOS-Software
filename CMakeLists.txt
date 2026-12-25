@@ -156,6 +156,7 @@ qt_add_executable(${PROJECT_NAME}
     src/packageselection.hpp src/backend.hpp src/backend.cpp)
 
 add_theme_catalog(${PROJECT_NAME})
+target_compile_definitions(${PROJECT_NAME} PRIVATE AYUSOS_UPDATE_STATUS_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-update-status.py")
 
 set(PI_QML_FILES
     qml/Main.qml
@@ -264,6 +265,7 @@ target_link_libraries(cachyos-pi-helper PRIVATE pi::pi project_options project_w
 configure_file(org.cachyos.cachyos-pi.policy.in org.cachyos.cachyos-pi.policy @ONLY)
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(PROGRAMS tools/ayusos/gui_status.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-update-status.py)
 install(TARGETS cachyos-pi-scan RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS cachyos-pi-helper RUNTIME DESTINATION ${PI_HELPER_DIR})
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.cachyos.cachyos-pi.policy"
@@ -277,6 +279,8 @@ install(FILES ${PI_THEME_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/cachyos-pi/
 ## Tests
 ##
 if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME ayusos-update-status COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_gui_status.py)
     find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
     qt_add_executable(test-pkgscan tests/test_pkgscan.cpp)
     target_compile_definitions(test-pkgscan PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")

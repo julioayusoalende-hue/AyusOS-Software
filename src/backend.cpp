@@ -6,9 +6,12 @@
 #include "memory.hpp"
 #include "process.hpp"
 
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlEngine>
 #include <QStandardPaths>
 #include <QtConcurrent/QtConcurrentRun>
@@ -44,6 +47,45 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     m_checkUpdates.setProcessEnvironment(plainEnvironment());
     connect(&m_checkUpdates, &QProcess::finished, this, &Backend::onUpdatesChecked);
 
+    // The shared AyusOS status is read without privileges. The actual updater remains
+    // authoritative, including its confirmation and safety checks.
+    connect(&m_ayusStatusReader, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
+        const auto data = m_ayusStatusReader.readAllStandardOutput();
+        const auto result = QJsonDocument::fromJson(data);
+        m_ayusUpdateStatus = {};
+        if (code == 0 && exit == QProcess::NormalExit && result.isObject()
+            && result.object().value(u"protocol"_s).toInt() == 1) {
+            m_ayusUpdateStatus = result.object().toVariantMap();
+        }
+        // A failed manual check must not turn a previous empty cache into success.
+        if (m_transaction.state() == Transaction::Running || m_transaction.state() == Transaction::Planning
+            || ayusChecking() || (m_ayusFailedAt && m_ayusUpdateStatus.value(u"checked_at"_s).toLongLong() <= m_ayusFailedAt)) {
+            m_ayusUpdateStatus = {};
+        }
+        emit ayusUpdateStatusChanged();
+    });
+    connect(&m_ayusStatusReader, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+        m_ayusUpdateStatus = {};
+        emit ayusUpdateStatusChanged();
+    });
+    connect(&m_ayusCheck, &QProcess::stateChanged, this, [this](QProcess::ProcessState) {
+        emit ayusCheckingChanged();
+    });
+    connect(&m_ayusCheck, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
+        m_ayusFailedAt = (exit != QProcess::NormalExit || code != 0) ? QDateTime::currentSecsSinceEpoch() : 0;
+        readAyusUpdateStatus();
+    });
+    connect(&m_ayusCheck, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+        m_ayusFailedAt = QDateTime::currentSecsSinceEpoch();
+        m_ayusUpdateStatus = {};
+        emit ayusUpdateStatusChanged();
+    });
+
+    m_ayusStatusPoll.setInterval(10000);
+    connect(&m_ayusStatusPoll, &QTimer::timeout, this, &Backend::readAyusUpdateStatus);
+    m_ayusStatusPoll.start();
+    readAyusUpdateStatus();
+
     // A transaction touches the database many times; reload once things have settled,
     // and leave it to the transaction itself while one of ours is running.
     m_dbChanged.setSingleShot(true);
@@ -76,6 +118,42 @@ Backend* Backend::create(QQmlEngine* /*qmlEngine*/, QJSEngine* /*jsEngine*/) {
     Q_ASSERT(s_instance != nullptr);
     QQmlEngine::setObjectOwnership(s_instance, QQmlEngine::CppOwnership);
     return s_instance;
+}
+
+void Backend::readAyusUpdateStatus() {
+    if (m_ayusStatusReader.state() != QProcess::NotRunning || ayusChecking()) {
+        return;
+    }
+    m_ayusStatusReader.setStandardErrorFile(QProcess::nullDevice());
+    m_ayusStatusReader.start(u"/usr/bin/python3"_s, {u"-I"_s, QString::fromUtf8(AYUSOS_UPDATE_STATUS_PATH)});
+}
+
+void Backend::checkAyusUpdates() {
+    if (ayusChecking() || m_transaction.state() == Transaction::Running || m_transaction.state() == Transaction::Planning
+        || m_transaction.state() == Transaction::Confirm) {
+        return;
+    }
+    m_ayusUpdateStatus = {};
+    m_ayusFailedAt = 0;
+    emit ayusUpdateStatusChanged();
+    m_ayusCheck.setStandardInputFile(QProcess::nullDevice());
+    m_ayusCheck.setStandardOutputFile(QProcess::nullDevice());
+    m_ayusCheck.setStandardErrorFile(QProcess::nullDevice());
+    m_ayusCheck.start(u"/usr/bin/arch-update"_s, {u"--check"_s});
+}
+
+void Backend::openExistingAyusUpdater() {
+    if (ayusChecking() || m_ayusUpdateStatus.value(u"state"_s).toString() != u"ready"_s
+        || m_ayusUpdateStatus.value(u"count"_s).toInt() <= 0
+        || m_transaction.state() == Transaction::Running || m_transaction.state() == Transaction::Planning
+        || m_transaction.state() == Transaction::Confirm) {
+        return;
+    }
+    // Transitional development UI only. Never feed cached names or automatic answers
+    // to the updater; the existing interactive engine prepares its own transaction.
+    if (!QProcess::startDetached(u"/usr/bin/ghostty"_s, {u"-e"_s, u"/usr/bin/arch-update"_s})) {
+        emit notice(tr("No se pudo abrir AyusOS Update."));
+    }
 }
 
 bool Backend::store(bool& member, bool value, const QString& key, void (Backend::*changed)()) {
