@@ -6,6 +6,11 @@ project(cachyos-pi
         VERSION 2.1.0
         LANGUAGES CXX)
 
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/version.tsv" AYUSOS_VERSION_RECORD REGEX "^ayusos-software\\|")
+string(REGEX REPLACE "^ayusos-software\\|" "" AYUSOS_SOFTWARE_VERSION "${AYUSOS_VERSION_RECORD}")
+if(NOT AYUSOS_SOFTWARE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?$")
+    message(FATAL_ERROR "Invalid AyusOS Software version")
+endif()
 include(GNUInstallDirs)
 include(StandardProjectSettings)
 include(CompilerWarnings)
@@ -156,7 +161,8 @@ qt_add_executable(${PROJECT_NAME}
     src/packageselection.hpp src/backend.hpp src/backend.cpp)
 
 add_theme_catalog(${PROJECT_NAME})
-target_compile_definitions(${PROJECT_NAME} PRIVATE AYUSOS_UPDATE_STATUS_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-update-status.py")
+target_compile_definitions(${PROJECT_NAME} PRIVATE AYUSOS_UPDATE_STATUS_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-update-status.py"
+    AYUSOS_UPDATE_PREFLIGHT_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-preflight.py")
 
 set(PI_QML_FILES
     qml/Main.qml
@@ -241,6 +247,7 @@ qt_add_translations(TARGETS ${PROJECT_NAME} SOURCE_TARGETS ${PROJECT_NAME} pi-sc
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PI_VERSION="${PROJECT_VERSION}"
+    AYUSOS_SOFTWARE_VERSION="${AYUSOS_SOFTWARE_VERSION}"
     PI_HELPER_PATH="${PI_HELPER_DIR}/cachyos-pi-helper")
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -267,6 +274,7 @@ configure_file(org.cachyos.cachyos-pi.policy.in org.cachyos.cachyos-pi.policy @O
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS tools/ayusos/gui_status.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-update-status.py)
+install(PROGRAMS tools/ayusos/preflight.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-preflight.py)
 install(TARGETS cachyos-pi-scan RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS cachyos-pi-helper RUNTIME DESTINATION ${PI_HELPER_DIR})
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.cachyos.cachyos-pi.policy"
@@ -289,6 +297,7 @@ if(BUILD_TESTING)
     target_link_libraries(test-ayusupdateflow PRIVATE project_options project_warnings)
     add_test(NAME ayusos-update-flow COMMAND test-ayusupdateflow)
     add_test(NAME ayusos-update-status COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_gui_status.py)
+    add_test(NAME ayusos-preflight COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_preflight.py)
     find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
     qt_add_executable(test-pkgscan tests/test_pkgscan.cpp)
     target_compile_definitions(test-pkgscan PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")

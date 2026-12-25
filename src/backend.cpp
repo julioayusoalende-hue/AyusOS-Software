@@ -62,6 +62,10 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             || ayusChecking() || (m_ayusFailedAt && m_ayusUpdateStatus.value(u"checked_at"_s).toLongLong() <= m_ayusFailedAt)) {
             m_ayusUpdateStatus = {};
         }
+        if (!m_ayusPreflightReport.isEmpty() && m_ayusUpdateStatus != m_ayusPreflightInput) {
+            m_ayusPreflightReport = {};
+            emit ayusPreflightChanged();
+        }
         emit ayusUpdateStatusChanged();
     });
     connect(&m_ayusStatusReader, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
@@ -79,6 +83,34 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         m_ayusFailedAt = QDateTime::currentSecsSinceEpoch();
         m_ayusUpdateStatus = {};
         emit ayusUpdateStatusChanged();
+    });
+
+    // Preflight is unprivileged and read-only; a timeout aborts only the checks,
+    // never a running package transaction. A result from an outdated preview is discarded.
+    m_ayusPreflightDeadline.setSingleShot(true);
+    m_ayusPreflightDeadline.setInterval(190000);
+    connect(&m_ayusPreflightDeadline, &QTimer::timeout, &m_ayusPreflightProcess, &QProcess::kill);
+    connect(&m_ayusPreflightProcess, &QProcess::stateChanged, this, [this](QProcess::ProcessState) {
+        emit ayusPreparingChanged();
+    });
+    connect(&m_ayusPreflightProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
+        m_ayusPreflightDeadline.stop();
+        const auto result = QJsonDocument::fromJson(m_ayusPreflightProcess.readAllStandardOutput());
+        m_ayusPreflightReport = {};
+        if (m_ayusPreflightInput != m_ayusUpdateStatus) {
+            m_ayusPreflightReport.insert(u"error"_s, tr("La lista cambió. Comprueba las actualizaciones de nuevo."));
+        } else if (exit == QProcess::NormalExit && code == 0 && result.isObject()
+                   && result.object().value(u"protocol"_s).toInt() == 1) {
+            m_ayusPreflightReport = result.object().toVariantMap();
+        } else {
+            m_ayusPreflightReport.insert(u"error"_s, tr("No se pudieron completar las comprobaciones."));
+        }
+        emit ayusPreflightChanged();
+    });
+    connect(&m_ayusPreflightProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+        m_ayusPreflightDeadline.stop();
+        m_ayusPreflightReport = {{u"error"_s, tr("No se pudieron iniciar las comprobaciones.")}};
+        emit ayusPreflightChanged();
     });
 
     m_ayusStatusPoll.setInterval(10000);
@@ -129,11 +161,13 @@ void Backend::readAyusUpdateStatus() {
 }
 
 void Backend::checkAyusUpdates() {
-    if (ayusChecking() || m_transaction.state() == Transaction::Running || m_transaction.state() == Transaction::Planning
+    if (ayusChecking() || ayusPreparing() || m_transaction.state() == Transaction::Running || m_transaction.state() == Transaction::Planning
         || m_transaction.state() == Transaction::Confirm) {
         return;
     }
     m_ayusUpdateStatus = {};
+    m_ayusPreflightReport = {};
+    emit ayusPreflightChanged();
     m_ayusFailedAt = 0;
     emit ayusUpdateStatusChanged();
     m_ayusCheck.setStandardInputFile(QProcess::nullDevice());
@@ -142,8 +176,31 @@ void Backend::checkAyusUpdates() {
     m_ayusCheck.start(u"/usr/bin/arch-update"_s, {u"--check"_s});
 }
 
+void Backend::prepareAyusUpdate() {
+    if (ayusPreparing() || ayusChecking() || m_loading ||
+        m_ayusUpdateStatus.value(u"state"_s).toString() != u"ready"_s ||
+        m_ayusUpdateStatus.value(u"count"_s).toInt() <= 0 ||
+        m_transaction.state() != Transaction::Idle) {
+        return;
+    }
+    m_ayusPreflightInput = m_ayusUpdateStatus;
+    m_ayusPreflightReport = {};
+    emit ayusPreflightChanged();
+    m_updateNotice.check();
+    m_ayusPreflightProcess.setStandardInputFile(QProcess::nullDevice());
+    m_ayusPreflightProcess.setStandardErrorFile(QProcess::nullDevice());
+    m_ayusPreflightProcess.start(u"/usr/bin/python3"_s, {u"-I"_s, QString::fromUtf8(AYUSOS_UPDATE_PREFLIGHT_PATH)});
+    m_ayusPreflightDeadline.start();
+}
+
 void Backend::openExistingAyusUpdater() {
-    if (ayusChecking() || m_ayusUpdateStatus.value(u"state"_s).toString() != u"ready"_s
+    const auto doctor = m_ayusPreflightReport.value(u"doctor"_s).toMap().value(u"state"_s).toString();
+    const auto cache = m_ayusPreflightReport.value(u"cache"_s).toMap().value(u"state"_s).toString();
+    const auto news = m_ayusPreflightReport.value(u"arch_news"_s).toMap().value(u"state"_s).toString();
+    if (ayusChecking() || ayusPreparing() || m_ayusPreflightInput != m_ayusUpdateStatus
+        || doctor != u"clear"_s || cache != u"clear"_s || (news != u"clear"_s && news != u"attention"_s)
+        || m_updateNotice.checking() || m_updateNotice.failed()
+        || m_ayusUpdateStatus.value(u"state"_s).toString() != u"ready"_s
         || m_ayusUpdateStatus.value(u"count"_s).toInt() <= 0
         || m_transaction.state() == Transaction::Running || m_transaction.state() == Transaction::Planning
         || m_transaction.state() == Transaction::Confirm) {

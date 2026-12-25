@@ -40,6 +40,8 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap ayusUpdateStatus READ ayusUpdateStatus NOTIFY ayusUpdateStatusChanged FINAL)
     Q_PROPERTY(bool ayusChecking READ ayusChecking NOTIFY ayusCheckingChanged FINAL)
     Q_PROPERTY(int ayusUpdateCount READ ayusUpdateCount NOTIFY ayusUpdateStatusChanged FINAL)
+    Q_PROPERTY(QVariantMap ayusPreflight READ ayusPreflight NOTIFY ayusPreflightChanged FINAL)
+    Q_PROPERTY(bool ayusPreparing READ ayusPreparing NOTIFY ayusPreparingChanged FINAL)
     Q_PROPERTY(bool aurEnabled READ aurEnabled WRITE setAurEnabled NOTIFY aurEnabledChanged FINAL)
     Q_PROPERTY(bool paruAvailable READ paruAvailable NOTIFY paruAvailableChanged FINAL)
     /// cachyos-rate-mirrors is installed; looked up again after every database load
@@ -81,6 +83,9 @@ class Backend : public QObject {
     Q_INVOKABLE void readAyusUpdateStatus();
     Q_INVOKABLE void checkAyusUpdates();
     Q_INVOKABLE void openExistingAyusUpdater();
+    Q_INVOKABLE void prepareAyusUpdate();
+    QVariantMap ayusPreflight() const { return m_ayusPreflightReport; }
+    bool ayusPreparing() const { return m_ayusPreflightProcess.state() != QProcess::NotRunning; }
     bool aurEnabled() const { return m_aurEnabled; }
     void setAurEnabled(bool enabled);
     bool paruAvailable() const { return m_paruAvailable; }
@@ -139,6 +144,8 @@ class Backend : public QObject {
     void checkingUpdatesChanged();
     void ayusUpdateStatusChanged();
     void ayusCheckingChanged();
+    void ayusPreflightChanged();
+    void ayusPreparingChanged();
     void aurEnabledChanged();
     void paruAvailableChanged();
     void flatpakEnabledChanged();
@@ -177,6 +184,10 @@ class Backend : public QObject {
     QVariantMap m_ayusUpdateStatus;
     qint64 m_ayusFailedAt = 0;
     QTimer m_ayusStatusPoll;
+    QProcess m_ayusPreflightProcess;
+    QTimer m_ayusPreflightDeadline;
+    QVariantMap m_ayusPreflightReport;
+    QVariantMap m_ayusPreflightInput;
     QFileSystemWatcher m_dbWatcher;  ///< notices pacman runs outside of this app
     QTimer m_dbChanged;
     catalog::CuratedList m_curatedList;

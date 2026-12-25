@@ -9,12 +9,12 @@ build=$(realpath -- "${1:?Indica el directorio compilado}")
 out=$(realpath -m -- "${2:?Indica un directorio de staging nuevo}")
 [[ ! -e "$out" ]] || { echo "El staging debe ser nuevo y estar vacío: $out" >&2; exit 1; }
 [[ -f "$build/CMakeCache.txt" ]] || { echo "Falta la configuración de CMake." >&2; exit 1; }
-grep -Fxq 'CMAKE_INSTALL_PREFIX:PATH=/usr' "$build/CMakeCache.txt"
-grep -Eq '^CMAKE_INSTALL_LIBDIR:(PATH|STRING)=lib$' "$build/CMakeCache.txt"
+grep -Eq '^CMAKE_INSTALL_PREFIX:(PATH|STRING|UNINITIALIZED)=/usr$' "$build/CMakeCache.txt" || { echo 'CMake debe instalar en /usr.' >&2; exit 1; }
+grep -Eq '^CMAKE_INSTALL_LIBDIR:(PATH|STRING|UNINITIALIZED)=lib$' "$build/CMakeCache.txt" || { echo 'CMake debe instalar las bibliotecas en /usr/lib.' >&2; exit 1; }
 umask 022
 mkdir -p -- "$out"
 DESTDIR="$out" cmake --install "$build"
-for program in usr/bin/cachyos-pi usr/bin/cachyos-pi-scan usr/lib/cachyos-pi/cachyos-pi-helper usr/lib/ayusos/software-update-status.py; do
+for program in usr/bin/cachyos-pi usr/bin/cachyos-pi-scan usr/lib/cachyos-pi/cachyos-pi-helper usr/lib/ayusos/software-update-status.py usr/lib/ayusos/software-preflight.py; do
     test -f "$out/$program" && test -x "$out/$program"
 done
 test -f "$out/usr/share/polkit-1/actions/org.cachyos.cachyos-pi.policy"
@@ -26,6 +26,8 @@ grep -Fxq 'Name=AyusOS Software' "$out/usr/share/applications/cachyos-pi.desktop
 grep -Fxq 'Icon=ayusos-software' "$out/usr/share/applications/cachyos-pi.desktop"
 cmp -- "$src/icons/ayusos-software.svg" "$out/usr/share/icons/hicolor/scalable/apps/ayusos-software.svg"
 cmp -- "$src/tools/ayusos/gui_status.py" "$out/usr/lib/ayusos/software-update-status.py"
+cmp -- "$src/tools/ayusos/preflight.py" "$out/usr/lib/ayusos/software-preflight.py"
 # Packaging metadata deliberately emitted outside the filesystem image.
 install -m644 -- "$src/packaging/runtime.tsv" "$out.runtime.tsv"
+install -m644 -- "$src/packaging/version.tsv" "$out.version.tsv"
 printf 'AYUSOS_SOFTWARE_OWN_STAGE_OK\n'

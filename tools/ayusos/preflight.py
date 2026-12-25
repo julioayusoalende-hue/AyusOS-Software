@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Read-only graphical preflight. Never install, repair or acknowledge news."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+FEED = "https://archlinux.org/feeds/news/"
+DOCTOR = "/usr/lib/ayusos-control-center/doctor.py"
+MAX_XML = 1024 * 1024
+MAX_REVIEW = 4096
+MAX_MESSAGE = 1400
+MIN_CACHE = 1024 ** 3
+SAFE_HOSTS = ("archlinux.org", "www.archlinux.org")
+CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def clean_message(text: str) -> str:
+    return CONTROLS.sub(" ", text).strip()[:MAX_MESSAGE]
+
+
+def gate(state: str, message: str = "", **extra) -> dict:
+    return {"state": state, "message": clean_message(message), **extra}
+
+
+def official_url(url: str, article=False) -> bool:
+    try:
+        p = urllib.parse.urlsplit(url)
+        return bool(
+            p.scheme == "https" and p.hostname in SAFE_HOSTS
+            and p.port in (None, 443) and p.username is None and p.password is None
+            and not p.fragment and not p.query
+            and (p.path.startswith("/news/") and p.path != "/news/" if article
+                 else p.path.rstrip("/") == "/feeds/news")
+        )
+    except ValueError:
+        return False
+
+
+class OfficialRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not official_url(newurl):
+            raise ValueError("unexpected news redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_news() -> bytes:
+    opener = urllib.request.build_opener(OfficialRedirect)
+    request = urllib.request.Request(FEED, headers={"User-Agent": "AyusOS Software",
+                                                   "Accept": "application/rss+xml, application/xml, text/xml"})
+    with opener.open(request, timeout=15) as response:
+        if not official_url(response.geturl()):
+            raise ValueError("unexpected news origin")
+        data = response.read(MAX_XML + 1)
+    if len(data) > MAX_XML:
+        raise ValueError("news feed too large")
+    return data
+
+
+def parse_news(data: bytes) -> dict:
+    if not data or len(data) > MAX_XML or re.search(br"<!\s*(?:DOCTYPE|ENTITY)\b", data, re.I):
+        raise ValueError("unsupported news feed")
+    # Arch publishes an UTF-8 RSS feed; reject alternate XML encodings before
+    # parsing to ensure the entity/DTD check above is not bypassed.
+    data.decode("utf-8", "strict")
+    if b"\x00" in data:
+        raise ValueError("invalid feed encoding")
+    root = ET.fromstring(data)
+    if root.tag != "rss":
+        raise ValueError("not RSS")
+    channel = root.find("channel")
+    if channel is None or channel.findtext("title", "").strip() != "Arch Linux: Recent news updates":
+        raise ValueError("unexpected feed identity")
+    item = channel.find("item")
+    if item is None:
+        raise ValueError("no news items")
+    title = item.findtext("title", "").strip()
+    url = item.findtext("link", "").strip()
+    published = item.findtext("pubDate", "").strip()
+    description = item.findtext("description", "").strip()
+    if (not title or len(title) > 512 or CONTROLS.search(title) or not official_url(url, article=True)
+            or not published or len(published) > 128 or CONTROLS.search(published) or not description):
+        raise ValueError("incomplete news item")
+    # Digest covers the complete article metadata/body rather than just its title.
+    digest = hashlib.sha256(json.dumps([title, url, published, description],
+                                       ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+    return {"title": title, "url": url, "published": published, "digest": digest}
+
+
+def read_reviewed(directory: Path, filename: str) -> str:
+    """Only trust a small regular file belonging to this user; never follow links."""
+    root = fd = None
+    try:
+        root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        if os.fstat(root).st_uid != os.getuid():
+            return ""
+        fd = os.open(filename, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root)
+        entry = os.fstat(fd)
+        if not stat.S_ISREG(entry.st_mode) or entry.st_uid != os.getuid() or entry.st_size > MAX_REVIEW:
+            return ""
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            data = handle.read(MAX_REVIEW + 1)
+        if len(data) > MAX_REVIEW:
+            return ""
+        return data.decode("utf-8", "strict").strip()
+    except (OSError, UnicodeError):
+        return ""
+    finally:
+        if fd is not None:
+            os.close(fd)
+        if root is not None:
+            os.close(root)
+
+
+def news_check(directory: Path, fetch=fetch_news) -> dict:
+    try:
+        news = parse_news(fetch())
+    except (OSError, ValueError, UnicodeError, ET.ParseError):
+        return gate("failed", "No se pudieron comprobar las noticias oficiales de Arch.")
+    reviewed = read_reviewed(directory, "ayus_news_reviewed_v2")
+    if reviewed == news["digest"]:
+        return gate("clear", **news)
+    # Older AyusOS Update records only the last headline. It is included as a
+    # hint, not a bypass for the future native engine's exact article review.
+    previous = read_reviewed(directory, "ayus_news_reviewed")
+    return gate("attention", "Hay una noticia oficial pendiente de confirmar.", **news,
+                legacy_reviewed=previous == news["title"])
+
+
+def query(args, timeout=120):
+    return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          errors="replace", timeout=timeout, check=False,
+                          env={**os.environ, "LC_ALL": "C", "PATH": "/usr/bin"})
+
+
+def doctor_check(run=query) -> dict:
+    try:
+        result = run(["/usr/bin/python3", "-I", DOCTOR, "check"])
+    except (OSError, subprocess.SubprocessError):
+        return gate("failed", "No se pudo completar AyusOS Doctor.")
+    if result.returncode != 0:
+        return gate("failed", result.stderr or result.stdout or "AyusOS Doctor no pudo verificar el equipo.")
+    return gate("clear", "AyusOS Doctor ha validado las comprobaciones previas.")
+
+
+def cache_check(run=query, disk_usage=shutil.disk_usage) -> dict:
+    try:
+        result = run(["/usr/bin/pacman-conf", "CacheDir"], timeout=10)
+        if result.returncode:
+            raise ValueError("pacman-conf")
+        paths = result.stdout.splitlines()
+        if not paths or not paths[0].startswith("/") or CONTROLS.search(paths[0]):
+            raise ValueError("cache path")
+        free = disk_usage(paths[0]).free
+        if free < MIN_CACHE:
+            return gate("failed", "Se necesita al menos 1 GiB libre en la caché de descargas.")
+        return gate("clear", "Espacio disponible en la caché.", free_bytes=free)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return gate("failed", "No se pudo comprobar el espacio de la caché.")
+
+
+def preflight(directory: Path) -> dict:
+    return {"protocol": 1, "doctor": doctor_check(), "cache": cache_check(),
+            "arch_news": news_check(directory)}
+
+
+def main():
+    directory = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "arch-update"
+    print(json.dumps(preflight(directory), ensure_ascii=False, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

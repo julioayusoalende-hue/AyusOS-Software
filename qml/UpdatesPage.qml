@@ -10,6 +10,13 @@ Item {
     readonly property var report: Backend.ayusUpdateStatus
     readonly property bool confirmed: report.state === "ready"
     readonly property bool busy: Backend.ayusChecking || report.state === "busy"
+    readonly property var preflight: Backend.ayusPreflight
+    readonly property bool preparationAvailable: root.confirmed && !root.busy &&
+        !Backend.loading && !Backend.ayusPreparing && !root.transactionActive && root.available.length > 0
+    readonly property bool verifiedSafety: preflight.doctor?.state === "clear"
+        && preflight.cache?.state === "clear"
+        && (preflight.arch_news?.state === "clear" || preflight.arch_news?.state === "attention")
+        && !Backend.updateNotice.checking && !Backend.updateNotice.failed
     readonly property bool transactionActive: Backend.transaction.state === Transaction.Running
         || Backend.transaction.state === Transaction.Planning
         || Backend.transaction.state === Transaction.Confirm
@@ -38,19 +45,82 @@ Item {
             PillButton {
                 tone: "soft"
                 text: qsTr("Comprobar")
-                enabled: !root.busy && !root.transactionActive
+                enabled: !root.busy && !root.transactionActive && !Backend.ayusPreparing
                 onClicked: Backend.checkAyusUpdates()
             },
             PillButton {
-                text: qsTr("Abrir actualizador")
-                enabled: root.confirmed && root.available.length > 0 && !root.busy && !root.transactionActive
-                onClicked: Backend.openExistingAyusUpdater()
+                text: qsTr("Preparar actualización")
+                enabled: root.preparationAvailable
+                onClicked: Backend.prepareAyusUpdate()
             }
         ]
         Muted {
-            width: parent.width
+            width: pageHeader.width
             wrapMode: Text.WordWrap
             text: qsTr("Vista preliminar: la instalación todavía utiliza AyusOS Update.")
+        }
+        Column {
+            width: pageHeader.width
+            spacing: 8
+            visible: Backend.ayusPreparing || !!root.preflight.error || !!root.preflight.doctor
+            PlainText {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: Backend.ayusPreparing ? qsTr("Comprobando que el equipo puede actualizarse…")
+                    : root.preflight.error ? root.preflight.error
+                    : root.verifiedSafety ? qsTr("Comprobaciones previas completadas.")
+                    : qsTr("Es necesario revisar algo antes de continuar.")
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.doctor?.state === "failed"
+                text: root.preflight.doctor?.message || ""
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.cache?.state === "failed"
+                text: root.preflight.cache?.message || ""
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.arch_news?.state === "failed"
+                text: root.preflight.arch_news?.message || ""
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: Backend.updateNotice.failed
+                text: qsTr("No se pudieron confirmar los avisos de CachyOS.")
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.arch_news?.state === "attention"
+                text: qsTr("Noticia de Arch pendiente: %1").arg(root.preflight.arch_news?.title || "")
+                wrapMode: Text.WordWrap
+            }
+            PillButton {
+                text: qsTr("Leer noticia de Arch")
+                tone: "soft"
+                visible: root.preflight.arch_news?.state === "attention"
+                onClicked: Qt.openUrlExternally(root.preflight.arch_news.url)
+            }
+            Muted {
+                width: parent.width
+                visible: root.verifiedSafety && Backend.updateNotice.text.length > 0
+                text: qsTr("CachyOS ha publicado un aviso. Léelo antes de continuar: %1").arg(Backend.updateNotice.text)
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+            }
+            PillButton {
+                text: qsTr("Abrir actualizador existente")
+                visible: root.verifiedSafety
+                enabled: root.preparationAvailable
+                onClicked: Backend.openExistingAyusUpdater()
+            }
         }
     }
 

@@ -4,7 +4,7 @@ El centro se compila íntegramente desde el commit fijado del fork, no desde un
 archivo binario de CachyOS. El publicador deberá compilar con:
  
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX:PATH=/usr -DCMAKE_INSTALL_LIBDIR:PATH=lib -DBUILD_TESTING=ON
 cmake --build build
 ctest --test-dir build --output-on-failure --no-tests=error
 bash packaging/stage.sh build stage
@@ -12,7 +12,7 @@ bash packaging/stage.sh build stage
 
 El directorio `stage/` contiene ejecutables, interfaz, traducciones incluidas
 en la compilación, iconos, política de Polkit, metadatos y licencias propios.
-`stage.runtime.tsv` especifica dependencias directas y opcionales. Se validará
+`stage.runtime.tsv` especifica dependencias directas y opcionales; `stage.version.tsv` separa la versión propia de la compatibilidad con el proveedor histórico. Se validará
 también la resolución de ABI por makepkg y la compatibilidad con Qt/libalpm.
 
 **Migración pendiente:** en la distribución actual `ayusos-apps` posee los
