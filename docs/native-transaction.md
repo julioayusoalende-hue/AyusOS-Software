@@ -9,6 +9,40 @@ de permisos, recetas comunitarias, firmas, retirada de paquetes, noticias
 que requieren intervención, y reinicios/servicios se explicarán y pedirán
 confirmación si corresponde.
 
+## Candidata aislada de integración
+
+La entrada de escritorio es `/usr/bin/cachyos-pi --updates`. Al entrar con
+una lista vigente se prepara la propuesta sin instalar nada. «Actualizar todo»
+autoriza la propuesta ordinaria. Polkit puede exigir autenticación de administrador.
+No se automatizan respuestas a preguntas sobre cambios especiales.
+
+`software-execute.py` se ejecuta como usuario. Mantiene `consulta.lock`,
+repite la comprobación y conserva el orden sistema, Flatpak predeterminado y
+Flatpak de usuario. Una discrepancia interrumpe las siguientes etapas. No hay
+atomicidad entre orígenes. Tras un fallo hay que comprobar de nuevo qué se
+instaló. Una receta AUR requiere revisión individual y queda fuera del lote.
+
+`software-commit` solo recibe dos SHA-256, de propuesta y noticias. Antes de
+instalar verifica Doctor, avisos, política de firmas y configuración resuelta.
+El índice se valida tras refrescarlo, incluso si la caché desapareció por una
+firma inválida. La propuesta queda vinculada a la configuración, el llavero
+público y el inventario. Se ejecuta una actualización completa con libalpm,
+bloqueo real y hooks del sistema. El rechazo tras refrescar puede dejar índices
+nuevos. Se debe volver a preparar una actualización completa. No instalar
+paquetes sueltos para resolverlo ni borrar db.lck.
+
+El revisor del fork escribe en el estado compartido de arch-update. Solo oculta
+plantillas pacnew idénticas con contenido efectivo entre rutas admitidas.
+Conserva las diferencias y las copias pacsave, limita el archivo a 128 entradas
+y nunca modifica /etc. El historial rota a 256 KiB. Los avisos de reinicio
+no ejecutan un reinicio. Una instantánea local no sustituye a una copia externa.
+
+`packaging/prepare-distro-integration.py` genera parches para revisión.
+Redirige el lanzador empleado por la bandeja y el del Centro de Control,
+sin cambiar el comando de consulta ni el modo avanzado. Los parches no están
+aplicados. La integración sigue necesitando el comprobador instalado y su
+temporizador. Hay que validar la migración completa antes de sustituirlos.
+
 ## Estado de las piezas
 
 - El fork parte de la versión upstream 2.1.0, commit revisado
@@ -24,7 +58,7 @@ confirmación si corresponde.
   paquetes ni autoriza su instalación.
 - `ayusos-flatpak-plan` resuelve operaciones con la API de libflatpak. La
   vista previa se interrumpe antes de desplegar; para el flujo ordinario de
-  **usuario** se habilita un ejecutor restringido a un ID exacto que compara
+  **usuario y sistema predeterminado** se habilita un ejecutor restringido a un ID exacto que compara
   las operaciones en ready-pre-auth y ready, deniega cambios de permisos,
   repositorios nuevos, instalaciones adicionales o error, y verifica los
   commits efectivamente desplegados. Los demás modos aún no disponen de ese
@@ -51,7 +85,7 @@ El `Handle` upstream de libalpm se diseñó para vistas previas sin bloqueo,
 no para un `alpm_trans_commit`: no basta con llamarlo para ejecutar. **No
 promover ese camino de ejecución como si fuera el nuevo motor seguro.**
 
-Implementación que falta y deberá auditarse de forma independiente:
+Criterios de auditoría independiente para el ejecutor y trabajo pendiente:
 
 1. Definir un helper Polkit de verbos fijos y argumentos tipados, sin shell
    arbitrario, sin paths privilegiados elegidos por el proceso de GUI. La
@@ -92,7 +126,7 @@ Implementación que falta y deberá auditarse de forma independiente:
    revisión segura de configuraciones, conservación de archivos y copias,
    aviso de reinicio y candidatos de servicios (excluir display managers,
    no reiniciar sin consentimiento y revalidar el bloqueo al ejecutar).
-   No introducir sobrescrituras silenciosas de Pacman/DNS. El módulo unprivilegiado `software-postflight.py` prepara el resultado de integridad, el recuento de pendientes y la recomendación de reinicio utilizando el helper estable de revisión; servicios e instantáneas permanecen explícitamente sin verificar hasta conectar un helper privilegiado.
+   No introducir sobrescrituras silenciosas de Pacman/DNS. El módulo unprivilegiado `software-postflight.py` prepara el resultado de integridad, el recuento de pendientes y la recomendación de reinicio utilizando el revisor del fork; servicios e instantáneas permanecen explícitamente sin verificar hasta conectar un helper privilegiado.
 
 ## Matriz de validación antes de plantear estable
 

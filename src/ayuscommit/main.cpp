@@ -102,7 +102,10 @@ void reject(void* ctx,alpm_question_t* q) noexcept {
     // No question is part of ordinary consent. Provider 0 means select the
     // first provider, so veto the entire prepared operation as well.
     *static_cast<bool*>(ctx)=true;
+    // For SELECT_PROVIDER zero means the first candidate, never consent.
+    // All questions invalidate the prepared transaction whatever the response.
     q->any.answer=0;
+    if (q->type==ALPM_QUESTION_SELECT_PROVIDER) q->select_provider.use_index=-1;
     std::fprintf(stderr,"libalpm question rejected: %u\n",static_cast<unsigned>(q->type));
 }
 
@@ -129,13 +132,21 @@ struct LockedUpgrade {
         if (query(u"/usr/lib/ayusos-control-center/doctor.py"_s,{u"check"_s}).trimmed().isEmpty())
             return fail("doctor");
         if (!notices(cfg,news)) return fail("notices");
+        const auto identity=ayusos::configIdentity(raw,cfg.gpg_dir);
+        if (identity.isEmpty()) return fail("keyring");
         bool asked=false;
-        auto owner=Handle::open(cfg);
+        // A rejected signature may leave no local sync database. Only this
+        // refresh path validates after download, before any transaction.
+        auto owner=Handle::openImpl(cfg,true);
         if (!owner) return fail("open");
         auto* h=owner->m_raw.get();
         if (!configure(h,*contract) || alpm_option_set_questioncb(h,reject,&asked)!=0)
             return fail("policy");
         if (alpm_db_update(h,alpm_get_syncdbs(h),0)<0 || asked) return fail("refresh");
+        for (auto* n=alpm_get_syncdbs(h); n; n=n->next) {
+            if (alpm_db_get_valid(static_cast<alpm_db_t*>(n->data))!=0 || asked)
+                return fail("invalid database");
+        }
         if (alpm_trans_init(h,0)!=0) return fail("lock");
         const TransactionLock lock{h};
         alpm_list_t* details=nullptr;
@@ -155,9 +166,9 @@ struct LockedUpgrade {
             if (prev) row.previous_version=alpm_pkg_get_version(prev);
         }
         const auto local=query(u"/usr/bin/pacman"_s,{u"-Q"_s});
-        const auto exact=ayusos::exactPlan(plan,ayusos::sha256(raw),ayusos::sha256(local));
+        const auto exact=ayusos::exactPlan(plan,identity,ayusos::sha256(local));
         if (plan.add.empty() || local.isEmpty() || !exact || exact->value(u"id"_s).toString()!=id ||
-            !notices(cfg,news) || raw!=query(u"/usr/bin/pacman-conf"_s) || asked)
+            !notices(cfg,news) || identity!=ayusos::configIdentity(raw,cfg.gpg_dir) || raw!=query(u"/usr/bin/pacman-conf"_s) || asked)
             return fail("proposal changed");
         alpm_logaction(h,"AyusOS","approved %s\n",id.toLatin1().constData());
         if (alpm_trans_commit(h,&details)!=0 || asked) return fail("commit incomplete");

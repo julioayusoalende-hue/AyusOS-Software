@@ -76,6 +76,7 @@ install -m755 "$builds/software/build/cachyos-pi" "$apps/usr/bin/cachyos-pi"
 install -m755 "$builds/software/build/cachyos-pi-scan" "$apps/usr/bin/cachyos-pi-scan"
 install -m755 "$builds/software/build/cachyos-pi-helper" "$apps/usr/lib/cachyos-pi/cachyos-pi-helper"
 cachyos-pi|AyusOS Software|ayusos-software
+bash "$project/branding/packages/labels.sh" "$apps"
 '''
         updated=module.packages(minimal)
         start=updated.index('find "$software_stage" -mindepth')
@@ -86,6 +87,12 @@ cachyos-pi|AyusOS Software|ayusos-software
             (stage/"usr/bin/cachyos-pi").write_text("new")
             command=["bash","-e","-c",updated[start:end]]
             env={**os.environ,"software_stage":str(stage),"apps":str(apps),"stage":str(control)}
+            desktop=apps/"usr/share/applications/arch-update.desktop"
+            desktop.parent.mkdir(parents=True)
+            desktop.write_text("[Desktop Entry]\nTerminal=true\nExec=arch-update\n[Desktop Action Check]\nExec=arch-update --check\n")
+            subprocess.run(["bash","-e","-c",updated[updated.index("tray_entry="):]],env=env,check=True)
+            self.assertIn("Terminal=false\nExec=/usr/bin/cachyos-pi --updates", desktop.read_text())
+            self.assertIn("Exec=arch-update --check",desktop.read_text())
             subprocess.run(command,env=env,check=True)
             self.assertEqual((apps/"usr/bin/cachyos-pi").read_text(),"new")
             (apps/"usr/bin/cachyos-pi").write_text("original")

@@ -39,6 +39,17 @@ class StatusTest(unittest.TestCase):
         self.assertEqual(state["state"], "unconfirmed")
         self.assertIsNone(state["count"])
 
+    def test_review_states(self):
+        self.assertEqual(self.get()["review"]["state"],"missing")
+        for data,expected in [('[]','clear'),('["/etc/test.pacnew"]','attention'),('["../test.pacnew"]','failed')]:
+            self.write("pendientes.json",data)
+            os.utime(self.path/"pendientes.json",(self.now,self.now))
+            self.assertEqual(self.get()["review"]["state"],expected)
+        os.utime(self.path/"pendientes.json",(1,1))
+        self.assertEqual(self.get()["review"]["state"],"stale")
+        self.write('revision.incompleta','')
+        self.assertEqual(self.get()["review"]["state"],"failed")
+
     def test_three_sources(self):
         state = self.get()
         self.assertEqual(state["state"], "ready")

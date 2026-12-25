@@ -49,7 +49,7 @@ class PostflightTest(unittest.TestCase):
 
     def test_config_uses_existing_safe_reviewer(self):
         def run(args, timeout=100):
-            self.assertEqual(args,["/usr/bin/python3","-I","/usr/share/arch-update/lib/review.py",str(self.state)])
+            self.assertEqual(args,["/usr/bin/python3","-I","/usr/lib/ayusos/software-review.py",str(self.state)])
             self.report([])
             return SimpleNamespace(returncode=0,stdout="",stderr="")
         self.assertEqual(configuration_review(self.state,run,now=lambda:0),{"state":"clear","count":0})

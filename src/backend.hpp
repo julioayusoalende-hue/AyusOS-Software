@@ -84,6 +84,7 @@ class Backend : public QObject {
         ? m_ayusUpdateStatus.value(QStringLiteral("count")).toInt() : 0; }
     Q_INVOKABLE void readAyusUpdateStatus();
     Q_INVOKABLE void checkAyusUpdates();
+    Q_INVOKABLE bool openAyusReviews();
     Q_INVOKABLE void openExistingAyusUpdater();
     Q_INVOKABLE void prepareAyusUpdate();
     Q_INVOKABLE void launchNativeAyusFlatpak();

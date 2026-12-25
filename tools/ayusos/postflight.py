@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Unprivileged post-update verification for the future native system stage.
 
-Uses the installed, already tested AyusOS review helper; never changes /etc,
+Uses the local AyusOS review helper; never changes /etc,
 restarts a service, creates a snapshot or reboots. Unknown is not success.
 """
 import json
@@ -13,7 +13,7 @@ import stat
 import subprocess
 import time
 
-REVIEW = "/usr/share/arch-update/lib/review.py"
+REVIEW = "/usr/lib/ayusos/software-review.py"
 MAX_REPORT = 1024 * 1024
 
 
@@ -79,7 +79,7 @@ def read_pending(directory, started):
         rows = json.loads(data)
         if (not isinstance(rows, list) or len(rows) > 10000 or len(set(rows)) != len(rows)
                 or any(not isinstance(row, str) or not row.startswith("/") or len(row) > 4096
-                       or not row.endswith((".pacnew", ".pacsave")) for row in rows)):
+                       or not row.endswith((".pacnew", ".pacsave", ".pacorig")) for row in rows)):
             raise ValueError("invalid review report")
         return rows
     finally:

@@ -7,6 +7,7 @@ Item {
     id: root
     signal openPackage(string name)
     signal reviewAur()
+    property bool centerUnavailable: false
 
     readonly property var report: Backend.ayusUpdateStatus
     readonly property bool confirmed: report.state === "ready"
@@ -45,13 +46,6 @@ Item {
         onTriggered: Backend.prepareAyusUpdate()
     }
     Component.onCompleted: Backend.readAyusUpdateStatus()
-    Timer {
-        interval: 4000
-        running: root.visible
-        onTriggered: console.warn("AYUS_READY", root.confirmed, root.available.length, Backend.loading,
-            root.verifiedSafety, root.nativeFlatpakReady, Backend.updateNotice.failed, Backend.ayusPreparing)
-    }
-
     PageHeader {
         id: pageHeader
         title: root.confirmed && root.available.length > 0
@@ -70,15 +64,6 @@ Item {
                 enabled: root.preparationAvailable
                 text: qsTr("Actualizar todo")
                 onClicked: Backend.launchNativeAyusFlatpak()
-                // Report layout only, never simulate a click or authorize an operation.
-                Timer {
-                    interval: 500
-                    running: applyAll.visible && applyAll.enabled
-                    onTriggered: {
-                        const point = applyAll.mapToItem(null, applyAll.width/2, applyAll.height/2)
-                        console.warn("AYUS_APPLY_CENTER", Math.round(point.x), Math.round(point.y))
-                    }
-                }
             }
             PillButton {
                 objectName: "ayusCheckUpdates"
@@ -88,6 +73,30 @@ Item {
                 enabled: !root.busy && !root.transactionActive && !Backend.ayusPreparing
                 onClicked: Backend.checkAyusUpdates()
             }
+        }
+        PlainText {
+            width: pageHeader.width
+            visible: root.report.reboot === true && root.report.review?.state !== "missing"
+            text: qsTr("Reinicio recomendado. Guarda tu trabajo y reinicia cuando te venga bien.")
+            wrapMode: Text.WordWrap
+        }
+        PlainText {
+            width: pageHeader.width
+            visible: root.report.review?.state === "attention" || root.report.review?.state === "failed"
+            textFormat: Text.PlainText
+            text: root.report.review?.state === "attention"
+                ? qsTr("Se conserva tu configuración. Revisa %n cambio(s) en el Centro de Control.", "", root.report.review.count)
+                  + " " + root.report.review.examples.join(", ")
+                : qsTr("No se pudo confirmar la revisión de configuración.")
+            wrapMode: Text.WrapAnywhere
+            maximumLineCount: 3
+            elide: Text.ElideRight
+        }
+        PillButton {
+            visible: root.report.review?.state === "attention" || root.report.review?.state === "failed"
+            text: root.centerUnavailable ? qsTr("Centro de Control no disponible") : qsTr("Abrir Centro de Control")
+            tone: "soft"
+            onClicked: root.centerUnavailable = !Backend.openAyusReviews()
         }
         Column {
             width: pageHeader.width
@@ -172,7 +181,7 @@ Item {
                 visible: root.preflight.arch_news?.state === "attention"
                 spacing: 8
                 PillButton {
-                    text: qsTr("Leer noticia de Arch")
+                    text: qsTr("Leer avisos de Arch")
                     tone: "soft"
                     onClicked: Qt.openUrlExternally(root.preflight.arch_news.url)
                 }

@@ -40,5 +40,35 @@ class Execution(unittest.TestCase):
         with self.assertRaises(ValueError):
             execute.stages(self.tokens,self.report)
 
-if __name__ == '__main__':
+
+class Review(unittest.TestCase):
+    def test_templates(self):
+        from pathlib import Path
+        import tempfile
+        import json
+        from review import scan
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            state=root/'state'
+            path='/etc/pacman.d/mirrorlist'
+            target=root/path[1:]
+            target.parent.mkdir(parents=True)
+            target.write_text('Server = official')
+            for suffix, data, expected in [
+                ('.pacnew','Server = changed', True),('.pacnew','# nothing',True),
+                ('.pacnew','Server = official',False),('.pacsave','Server = official',True)]:
+                name=path+suffix
+                (root/name[1:]).write_text(data)
+                for _ in range(2):
+                    scan(state,[name],root)
+                    self.assertEqual(json.loads((state/'pendientes.json').read_text()), [name] if expected else [])
+            self.assertEqual(len(list((state/'archivo').iterdir())),4)
+            self.assertEqual(target.read_text(),'Server = official')
+            proposal=root/(path[1:]+'.pacnew')
+            proposal.unlink()
+            proposal.symlink_to(target)
+            scan(state,[path+'.pacnew'],root)
+            self.assertEqual(json.loads((state/'pendientes.json').read_text()),[path+'.pacnew'])
+
+if __name__ == "__main__":
     unittest.main()

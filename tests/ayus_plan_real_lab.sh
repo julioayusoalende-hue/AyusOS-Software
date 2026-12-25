@@ -33,7 +33,7 @@ pacman-key --lsign-key "$fingerprint"
 cat > /etc/pacman.conf <<CONF
 [options]
 Architecture = auto
-SigLevel = Required DatabaseOptional
+SigLevel = Required DatabaseRequired
 DisableSandboxNetwork
 [ayus-plan-lab]
 Server = file://$root/repo
@@ -59,7 +59,7 @@ PKG
     test -f "$file"
     install -m644 "$file" "$root/repo/"
     gpg --batch --local-user "$fingerprint" --detach-sign "$root/repo/${file##*/}"
-    repo-add "$root/repo/ayus-plan-lab.db.tar.gz" "$root/repo/${file##*/}"
+    repo-add -s -k "$fingerprint" "$root/repo/ayus-plan-lab.db.tar.gz" "$root/repo/${file##*/}"
 }
 build 1.0
 pacman -Syy --noconfirm ayus-plan-test-fixture
@@ -104,6 +104,7 @@ news=/usr/lib/ayusos/software-preflight.py
 [[ ! -e "$doctor" && ! -L "$doctor" && -x "$helper" ]]
 cp -a "$news" "$root/news"
 restore_lab() {
+    if [[ -n ${hook_owned:-} ]]; then rm -f -- "$hook"; fi
     cp -a "$root/news" "$news"
     unlink "$doctor"
     cleanup
@@ -131,9 +132,23 @@ owned_lock=false
 sed -i '/^Architecture/a NoExtract = usr/share/ayus-plan-test-fixture/value' /etc/pacman.conf
 reject "$id"
 sed -i '/^NoExtract/d' /etc/pacman.conf
+# Corrupt only the disposable database signature, force a newer timestamp,
+# and require libalpm to reject it without changing the installed version.
+db="$root/repo/ayus-plan-lab.db"
+cp -L "$db.sig" "$root/good.sig"
+sleep 1
+printf 'invalid-signature' >"$db.sig"
+touch "$db"
+reject "$id"
+test ! -e "$lock"
+sleep 1
+cat "$root/good.sig" >"$db.sig"
+touch "$db"
+printf 'AYUSOS_DATABASE_BAD_SIGNATURE_REJECTED\n'
 mkdir -p /etc/pacman.d/hooks
 hook=/etc/pacman.d/hooks/ayus-fixture.hook
 test ! -e "$hook"
+hook_owned=true
 cat >"$hook" <<HOOK
 [Trigger]
 Operation = Upgrade

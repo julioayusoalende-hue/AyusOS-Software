@@ -207,7 +207,7 @@ def acknowledge_news(directory: Path, expected_digest: str, fetch=fetch_news) ->
         # The user knowingly accepted this exact current headline. Retain the
         # older record for the still-installed terminal updater as well.
         # If the second write fails, the new native path still asks again.
-        write_private("ayus_news_reviewed",news["title"]+"\n")
+        write_private("ayus_news_reviewed",news.get("articles",[news])[0]["title"]+"\n")
         write_private("ayus_news_reviewed_v2",news["digest"]+"\n")
         return gate("acknowledged", "Aviso confirmado por el usuario.", digest=news["digest"])
     except (OSError,ValueError,UnicodeError,ET.ParseError):

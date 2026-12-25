@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -136,7 +137,29 @@ done < "$stage/software-files"
 cp -a -- "$software_stage/usr/." "$apps/usr/"
 ''', "own assets")
     text = once(text, "cachyos-pi|AyusOS Software|ayusos-software\n","", "already-branded desktop")
-    return text
+    # The tray opens this desktop file. Keep --check, the timer and the
+    # interactive terminal entry point unchanged for existing users.
+    anchor='bash "$project/branding/packages/labels.sh" "$apps"'
+    return once(text, anchor, anchor + """
+tray_entry="$apps/usr/share/applications/arch-update.desktop"
+test -f "$tray_entry"
+sed -i '/^\\[Desktop Entry\\]$/,/^\\[/ { s|^Exec=.*|Exec=/usr/bin/cachyos-pi --updates|; s|^Terminal=.*|Terminal=false|; }' "$tray_entry"
+grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' "$tray_entry"
+""", "tray activation")
+
+
+def control_center(text):
+    return once(text,
+        '{"Actualizaciones","Abrir AyusOS Update en Ghostty","ayusos-update","Aplicaciones","/usr/bin/ghostty",{"-e",wrapper,"update"},"/usr/bin/arch-update"}',
+        '{"Actualizaciones","Ver las actualizaciones en AyusOS Software","ayusos-update","Aplicaciones","/usr/bin/cachyos-pi",{"--updates"},"/usr/bin/cachyos-pi"}',
+        "Control Center launcher")
+
+
+def center_build(text, original):
+    before=hashlib.sha256(original.encode()).hexdigest()
+    after=hashlib.sha256(control_center(original).encode()).hexdigest()
+    updated=once(text,before,after,"Control Center source checksum")
+    return once(updated, "pkgrel=7\n","pkgrel=7.1\n","isolated test release")
 
 
 def package_labels(text):
@@ -178,6 +201,8 @@ def make_patches(source, rolling, sha, compatibility):
     if not re.fullmatch(r"[a-f0-9]{40}", sha) or not re.fullmatch(r"(?:[0-9]+:)?[0-9][a-zA-Z0-9._+]*-[0-9]+(?:\.[0-9]+)?", compatibility):
         raise ValueError("invalid pinned fork revision or provider compatibility")
     changes = {
+        "branding/control-center/main.cpp": control_center,
+        "branding/control-center/PKGBUILD": lambda s: center_build(s,(source/"branding/control-center/main.cpp").read_text()),
         "branding/apps/upstream.tsv": lambda s: manifest(s,sha,compatibility),
         "branding/apps/resolve-upstream.sh": resolve,
         "branding/apps/build.sh": app_build,

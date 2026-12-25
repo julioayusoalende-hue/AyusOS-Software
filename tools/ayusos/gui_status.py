@@ -5,6 +5,7 @@ The UI must never interpret a failed, old or concurrent check as 'up to date'.
 No privilege, network access, package changes or shell execution.
 """
 import fcntl
+import platform
 import json
 import os
 from pathlib import Path
@@ -40,6 +41,29 @@ def rows(data):
     return lines
 
 
+def review_status(root, now):
+    try:
+        try:
+            os.stat("revision.incompleta", dir_fd=root, follow_symlinks=False)
+            return {"state": "failed"}
+        except FileNotFoundError:
+            pass
+        info = os.stat("pendientes.json", dir_fd=root, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 <= now-info.st_mtime <= MAX_AGE:
+            return {"state": "stale"}
+        paths = json.loads(read_file(root,"pendientes.json"))
+        if not isinstance(paths,list) or len(paths)>MAX_ROWS or any(
+                not isinstance(p,str) or not p.startswith("/") or not p.isprintable()
+                or ".." in Path(p).parts or not p.endswith((".pacnew",".pacsave",".pacorig")) for p in paths):
+            return {"state":"failed"}
+        return {"state":"attention" if paths else "clear", "count":len(paths),
+                "examples":[p[:128] for p in paths[:3]]}
+    except FileNotFoundError:
+        return {"state":"missing"}
+    except (ValueError,OSError,RecursionError):
+        return {"state":"failed"}
+
+
 def status(state_dir, now=None):
     now = time.time() if now is None else now
     result = {"protocol": 1, "state": "unconfirmed", "checked_at": None,
@@ -50,6 +74,9 @@ def status(state_dir, now=None):
         st = os.fstat(root)
         if st.st_uid != os.getuid():
             return result
+        result["review"] = review_status(root,now)
+        result["reboot"] = (os.path.lexists("/run/reboot-required")
+                            or not (Path("/usr/lib/modules")/platform.release()/"vmlinuz").is_file())
         lock = os.open("consulta.lock", os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=root)
         st = os.fstat(lock)
         if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():

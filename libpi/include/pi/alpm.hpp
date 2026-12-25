@@ -145,6 +145,7 @@ class Handle final {
 
  private:
     friend struct LockedUpgrade;
+    static auto openImpl(const pacman_conf::Config& config, bool refreshing) noexcept -> Result<Handle>;
     using Raw = std::unique_ptr<alpm_handle_t, decltype(&alpm_release)>;
     Handle(Raw raw, std::vector<std::string> held) noexcept : m_raw(std::move(raw)), m_held(std::move(held)) { }
 

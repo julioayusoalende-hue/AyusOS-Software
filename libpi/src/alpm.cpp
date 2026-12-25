@@ -102,7 +102,7 @@ auto configure_architectures(alpm_handle_t* handle, const std::vector<std::strin
     return {};
 }
 
-auto configure_repositories(alpm_handle_t* handle, const Config& config) -> pi::Result<void> {
+auto configure_repositories(alpm_handle_t* handle, const Config& config, bool refreshing) -> pi::Result<void> {
     if (!config.gpg_dir.empty() && alpm_option_set_gpgdir(handle, config.gpg_dir.c_str()) != 0) {
         return option_error(handle, "GPGDir", config.gpg_dir);
     }
@@ -130,7 +130,7 @@ auto configure_repositories(alpm_handle_t* handle, const Config& config) -> pi::
         if (!db) {
             return option_error(handle, "repository", repo);
         }
-        if (alpm_db_get_valid(db) != 0) {
+        if (!refreshing && alpm_db_get_valid(db) != 0) {
             return pi::make_error(pi::ErrorCode::FileIo, FMT_COMPILE("validate repository '{}': {}"), repo, alpm_strerror(alpm_errno(handle)));
         }
         if (alpm_db_set_usage(db, *usage) != 0) {
@@ -191,6 +191,10 @@ auto Handle::open() noexcept -> Result<Handle> {
 }
 
 auto Handle::open(const pacman_conf::Config& config) noexcept -> Result<Handle> {
+    return openImpl(config, false);
+}
+
+auto Handle::openImpl(const pacman_conf::Config& config, bool refreshing) noexcept -> Result<Handle> {
     alpm_errno_t err{};
     Raw raw(alpm_initialize(config.root_dir.c_str(), config.db_path.c_str(), &err), &alpm_release);
     if (!raw) {
@@ -198,7 +202,7 @@ auto Handle::open(const pacman_conf::Config& config) noexcept -> Result<Handle> 
             config.db_path, config.root_dir, alpm_strerror(err));
     }
 
-    if (auto result = configure_repositories(raw.get(), config); !result) {
+    if (auto result = configure_repositories(raw.get(), config, refreshing); !result) {
         return std::unexpected(result.error());
     }
 

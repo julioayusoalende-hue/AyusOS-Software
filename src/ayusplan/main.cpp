@@ -83,6 +83,7 @@ int main(int argc, char** argv) {
     const auto contract=ayusos::inspectResolvedConfig(configText);
     if (!contract) return fail(QStringLiteral("unsupported-resolved-config"));
     auto config = pi::pacman_conf::parse(configText);
+    const auto identity=ayusos::configIdentity(configBefore.output,config.gpg_dir);
     auto actualDb = QString::fromStdString(config.db_path);
     if (config.root_dir != "/" || !QDir::isAbsolutePath(actualDb) || locked(actualDb))
         return fail(QStringLiteral("system-unavailable"));
@@ -111,10 +112,11 @@ int main(int argc, char** argv) {
     // preview. Do not silently use the result in that case.
     const auto localAfter = run(pacman, {QStringLiteral("-Q")}, env, 20000);
     const auto configAfter = run(conf, {}, env, 10000);
-    if (locked(actualDb) || !same(localBefore,localAfter) || !same(configBefore,configAfter))
+    if (locked(actualDb) || !same(localBefore,localAfter) || !same(configBefore,configAfter)
+        || identity!=ayusos::configIdentity(configAfter.output,config.gpg_dir))
         return fail(QStringLiteral("system-changed"));
 
-    auto result = ayusos::exactPlan(*plan, ayusos::sha256(configBefore.output), ayusos::sha256(localBefore.output));
+    auto result = ayusos::exactPlan(*plan, identity, ayusos::sha256(localBefore.output));
     if (!result) return fail(QStringLiteral("incomplete-package-identity"));
     QJsonArray configAttention;
     for (const auto& reason:contract->manualReasons) configAttention.append(QString::fromStdString(reason));

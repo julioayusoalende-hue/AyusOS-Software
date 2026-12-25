@@ -11,6 +11,8 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QString>
+#include <QFile>
+#include <QFileInfo>
 
 #include <algorithm>
 #include <optional>
@@ -18,6 +20,18 @@
 namespace ayusos {
 inline QString sha256(QByteArrayView bytes) {
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+// Bind the public keyring used for package verification. libalpm still
+// enforces its configured trust policy at commit, including revocations.
+inline QString configIdentity(const QByteArray& config, const std::string& directory) {
+    QFile ring(QString::fromStdString(directory)+QStringLiteral("/pubring.gpg"));
+    const QFileInfo info(ring);
+    if (!info.isFile() || info.isSymLink() || !ring.open(QIODevice::ReadOnly)) return {};
+    constexpr qint64 limit=32*1024*1024;
+    const auto data=ring.read(limit+1);
+    if (data.isEmpty() || data.size()>limit || ring.error()!=QFile::NoError || !ring.atEnd()) return {};
+    return sha256(config+QByteArray(1,'\0')+data);
 }
 
 inline bool validDigest(const QString& value) {

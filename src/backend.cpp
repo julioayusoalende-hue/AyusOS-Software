@@ -41,7 +41,10 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             m_flatpak.refresh();
             // The native helper verifies actual deployed commits. Refresh all
             // sources afterwards, even after an interrupted or failed operation.
-            if (m_transaction.isNativeAyusFlatpak()) checkAyusUpdates();
+            if (m_transaction.isNativeAyusFlatpak()) {
+                reload();
+                checkAyusUpdates();
+            }
         } else if (m_transaction.kind() != Transaction::RateMirrors) {
             // ranking the mirrors changes no package
             reload();
@@ -200,6 +203,10 @@ void Backend::readAyusUpdateStatus() {
     }
     m_ayusStatusReader.setStandardErrorFile(QProcess::nullDevice());
     m_ayusStatusReader.start(u"/usr/bin/python3"_s, {u"-I"_s, QString::fromUtf8(AYUSOS_UPDATE_STATUS_PATH)});
+}
+
+bool Backend::openAyusReviews() {
+    return QProcess::startDetached(u"/usr/bin/ayusos-control-center"_s, QStringList{});
 }
 
 void Backend::checkAyusUpdates() {
