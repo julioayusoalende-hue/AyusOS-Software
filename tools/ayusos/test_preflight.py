@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os
+import hashlib
+import json
 from pathlib import Path
 import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
 
-from preflight import (cache_check, doctor_check, news_check, parse_news, official_url,
+from preflight import (cache_check, doctor_check, news_check, parse_news, official_url, repository_plan,
                        MAX_XML, MIN_CACHE)
 
 TITLE = "A new update"
@@ -106,6 +108,36 @@ class PreflightTest(unittest.TestCase):
 
     def test_cache_failure(self):
         self.assertEqual(cache_check(lambda args, timeout: SimpleNamespace(returncode=0, stdout="relative\n"))["state"], "failed")
+
+
+    def test_exact_repository_plan(self):
+        plan = [1, "a"*64, "b"*64, [["sample", "1-1", "2-1", "core", "any", "c"*64]], [], 0]
+        identity = hashlib.sha256(json.dumps(plan, separators=(",", ":")).encode()).hexdigest()
+        report = {"protocol": 1, "state": "ready", "plan": plan, "id": identity, "needs_attention": False}
+        def run(args, timeout):
+            self.assertEqual(args, ["/usr/bin/ayusos-software-plan"])
+            return SimpleNamespace(returncode=0, stdout=json.dumps(report))
+        outcome = repository_plan(run)
+        self.assertEqual(outcome["state"], "clear")
+        self.assertEqual(outcome["additions"], 1)
+        report["plan"][3][0][2] = "3-1"
+        self.assertEqual(repository_plan(run)["state"], "failed")
+
+    def test_unreported_questions_fail_closed(self):
+        plan = [1, "a"*64, "b"*64, [], [], 4]
+        identity = hashlib.sha256(json.dumps(plan, separators=(",", ":")).encode()).hexdigest()
+        report = {"protocol": 1, "state": "ready", "plan": plan, "id": identity, "needs_attention": False}
+        def run(args, timeout):
+            return SimpleNamespace(returncode=0, stdout=json.dumps(report))
+        self.assertEqual(repository_plan(run)["state"], "failed")
+        report["needs_attention"] = True
+        self.assertEqual(repository_plan(run)["state"], "attention")
+
+    def test_wrong_protocol_and_failure(self):
+        for result in (SimpleNamespace(returncode=5, stdout="{}"),
+                       SimpleNamespace(returncode=0, stdout="[]"),
+                       SimpleNamespace(returncode=0, stdout='{"protocol":99}')):
+            self.assertEqual(repository_plan(lambda args, timeout: result)["state"], "failed")
 
 
 if __name__ == "__main__":

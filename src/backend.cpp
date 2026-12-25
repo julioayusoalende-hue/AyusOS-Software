@@ -88,7 +88,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     // Preflight is unprivileged and read-only; a timeout aborts only the checks,
     // never a running package transaction. A result from an outdated preview is discarded.
     m_ayusPreflightDeadline.setSingleShot(true);
-    m_ayusPreflightDeadline.setInterval(190000);
+    m_ayusPreflightDeadline.setInterval(420000);
     connect(&m_ayusPreflightDeadline, &QTimer::timeout, &m_ayusPreflightProcess, &QProcess::kill);
     connect(&m_ayusPreflightProcess, &QProcess::stateChanged, this, [this](QProcess::ProcessState) {
         emit ayusPreparingChanged();
@@ -197,8 +197,10 @@ void Backend::openExistingAyusUpdater() {
     const auto doctor = m_ayusPreflightReport.value(u"doctor"_s).toMap().value(u"state"_s).toString();
     const auto cache = m_ayusPreflightReport.value(u"cache"_s).toMap().value(u"state"_s).toString();
     const auto news = m_ayusPreflightReport.value(u"arch_news"_s).toMap().value(u"state"_s).toString();
+    const auto repoPlan = m_ayusPreflightReport.value(u"repository_plan"_s).toMap().value(u"state"_s).toString();
     if (ayusChecking() || ayusPreparing() || m_ayusPreflightInput != m_ayusUpdateStatus
         || doctor != u"clear"_s || cache != u"clear"_s || (news != u"clear"_s && news != u"attention"_s)
+        || (repoPlan != u"clear"_s && repoPlan != u"attention"_s)
         || m_updateNotice.checking() || m_updateNotice.failed()
         || m_ayusUpdateStatus.value(u"state"_s).toString() != u"ready"_s
         || m_ayusUpdateStatus.value(u"count"_s).toInt() <= 0

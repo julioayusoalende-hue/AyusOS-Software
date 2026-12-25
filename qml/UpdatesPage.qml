@@ -16,6 +16,7 @@ Item {
     readonly property bool verifiedSafety: preflight.doctor?.state === "clear"
         && preflight.cache?.state === "clear"
         && (preflight.arch_news?.state === "clear" || preflight.arch_news?.state === "attention")
+        && (preflight.repository_plan?.state === "clear" || preflight.repository_plan?.state === "attention")
         && !Backend.updateNotice.checking && !Backend.updateNotice.failed
     readonly property bool transactionActive: Backend.transaction.state === Transaction.Running
         || Backend.transaction.state === Transaction.Planning
@@ -87,6 +88,25 @@ Item {
                 width: parent.width
                 visible: root.preflight.arch_news?.state === "failed"
                 text: root.preflight.arch_news?.message || ""
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.repository_plan?.state === "failed"
+                text: root.preflight.repository_plan?.message || ""
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.repository_plan?.state === "clear"
+                    || root.preflight.repository_plan?.state === "attention"
+                text: qsTr("Propuesta del sistema: %n paquete(s).", "", root.preflight.repository_plan?.additions || 0)
+                wrapMode: Text.WordWrap
+            }
+            Muted {
+                width: parent.width
+                visible: root.preflight.repository_plan?.state === "attention"
+                text: qsTr("Hay cambios especiales que requieren revisar la propuesta antes de aceptarla.")
                 wrapMode: Text.WordWrap
             }
             Muted {

@@ -32,7 +32,10 @@ struct Preview {
     }
 };
 
-void answer(/* data */ void*, alpm_question_t* question) noexcept {
+void answer(void* data, alpm_question_t* question) noexcept {
+    // Capture every question even when the legacy read-only preview selects
+    // a default. A future executor must never interpret this as approval.
+    if (data) *static_cast<std::uint32_t*>(data) |= static_cast<std::uint32_t>(question->type);
     // NOTE: that is cb from alpm
     question->any.answer = question->type == ALPM_QUESTION_INSTALL_IGNOREPKG
         || question->type == ALPM_QUESTION_CONFLICT_PKG || question->type == ALPM_QUESTION_REPLACE_PKG;
@@ -137,7 +140,8 @@ auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<
     auto* handle     = m_raw.get();
     const auto error = [&] { return make_error(ErrorCode::Unknown, alpm_strerror(alpm_errno(handle))); };
     // noconfirm accepts ignored targets during both group and individual lookup.
-    if (alpm_option_set_questioncb(handle, answer, nullptr) != 0) {
+    std::uint32_t question_mask{};
+    if (alpm_option_set_questioncb(handle, answer, &question_mask) != 0) {
         return error();
     }
 
@@ -212,14 +216,23 @@ auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<
             return make_error(ErrorCode::PermissionDenied, fmt::format(FMT_COMPILE("HoldPkg: {}"), name));
         }
         // removals
-        plan.remove.emplace_back(name, alpm_pkg_get_version(pkg), requested.contains(name), true);
+        const auto* version = alpm_pkg_get_version(pkg);
+        auto& row = plan.remove.emplace_back(name, version, requested.contains(name), true);
+        row.repository = "local";
+        row.architecture = utils::view_or_empty(alpm_pkg_get_arch(pkg));
+        row.previous_version = version;
     }
 
     // installations
     auto* add = alpm_trans_get_add(handle);
     detail::for_each_item<alpm_pkg_t>(add, [&](auto* pkg) {
         const auto* name = alpm_pkg_get_name(pkg);
-        plan.add.emplace_back(name, alpm_pkg_get_version(pkg), requested.contains(name), alpm_db_get_pkg(local, name) != nullptr);
+        auto* installed = alpm_db_get_pkg(local, name);
+        auto& row = plan.add.emplace_back(name, alpm_pkg_get_version(pkg), requested.contains(name), installed != nullptr);
+        if (auto* db = alpm_pkg_get_db(pkg)) row.repository = utils::view_or_empty(alpm_db_get_name(db));
+        row.architecture = utils::view_or_empty(alpm_pkg_get_arch(pkg));
+        row.sha256 = utils::view_or_empty(alpm_pkg_get_sha256sum(pkg));
+        if (installed) row.previous_version = utils::view_or_empty(alpm_pkg_get_version(installed));
         plan.download_size += alpm_pkg_download_size(pkg);
     });
 
@@ -232,6 +245,7 @@ auto Handle::plan(Operation op, std::span<const std::string> targets, std::span<
         }
         plan.optionals = optionals(handle, std::span{packages}.first(roots), addons);
     }
+    plan.question_mask = question_mask;
     return plan;
 }
 

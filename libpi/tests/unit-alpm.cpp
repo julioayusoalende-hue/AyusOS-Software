@@ -360,3 +360,32 @@ TEST_CASE("preview accepts ignored group members and selected optional dependenc
     CHECK_EQ(chosen->add.size(), 2);
     CHECK(handle->plan(Operation::Install, Names{"other"}));
 }
+
+TEST_CASE("upgrade preview records exact identities and questions without approval") {
+    using pi::alpm::Operation;
+    constexpr auto checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    pi::tests::AlpmDb db;
+    db.local({.name = "old", .version = "1-1"});
+    db.local({.name = "app", .version = "1-1"});
+    db.repo("core", {
+        {.name = "app", .version = "2-1", .sha256 = checksum},
+        {.name = "replacement", .version = "3-1", .replaces = "old", .sha256 = checksum},
+    });
+    auto handle = pi::alpm::Handle::open(db.config);
+    REQUIRE(handle);
+    const auto plan = handle->plan(Operation::Upgrade, {});
+    REQUIRE(plan);
+    REQUIRE_EQ(plan->add.size(), 2);
+    REQUIRE_EQ(plan->remove.size(), 1);
+    auto app = std::ranges::find(plan->add, "app", &pi::alpm::Plan::Package::name);
+    REQUIRE(app != plan->add.end());
+    CHECK_EQ(app->previous_version, "1-1");
+    CHECK_EQ(app->version, "2-1");
+    CHECK_EQ(app->repository, "core");
+    CHECK_EQ(app->architecture, "any");
+    CHECK_EQ(app->sha256, checksum);
+    CHECK_EQ(plan->remove.front().previous_version, "1-1");
+    CHECK((plan->question_mask & static_cast<std::uint32_t>(ALPM_QUESTION_REPLACE_PKG)) != 0);
+    CHECK(std::filesystem::exists(db.root.path() / "local/old-1-1/desc"));
+    CHECK(std::filesystem::exists(db.root.path() / "local/app-1-1/desc"));
+}

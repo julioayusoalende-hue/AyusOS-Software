@@ -169,9 +169,51 @@ def cache_check(run=query, disk_usage=shutil.disk_usage) -> dict:
         return gate("failed", "No se pudo comprobar el espacio de la caché.")
 
 
+def repository_plan(run=query) -> dict:
+    """Verify the machine-readable libalpm preview; never execute its contents."""
+    try:
+        result = run(["/usr/bin/ayusos-software-plan"], timeout=270)
+        if result.returncode or len(result.stdout) > 8 * 1024 * 1024:
+            raise ValueError("preview incomplete")
+        report = json.loads(result.stdout)
+        if not isinstance(report, dict) or report.get("protocol") != 1 or report.get("state") != "ready":
+            raise ValueError("invalid preview")
+        plan = report.get("plan")
+        identity = report.get("id")
+        if (not isinstance(plan, list) or len(plan) != 6 or plan[0] != 1
+                or not isinstance(identity, str) or not re.fullmatch(r"[a-f0-9]{64}", identity)
+                or not isinstance(report.get("needs_attention"), bool)
+                or not all(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+                           for digest in plan[1:3])
+                or type(plan[5]) is not int or not 0 <= plan[5] < 2**32):
+            raise ValueError("invalid plan identity")
+        for group in plan[3:5]:
+            if not isinstance(group, list) or len(group) > 20000:
+                raise ValueError("invalid plan rows")
+            for row in group:
+                if (not isinstance(row, list) or len(row) != 6
+                        or not all(isinstance(field, str) and len(field) <= 256
+                                   and not CONTROLS.search(field) for field in row)):
+                    raise ValueError("invalid plan row")
+        canonical = json.dumps(plan, ensure_ascii=False, separators=(",", ":")).encode()
+        if hashlib.sha256(canonical).hexdigest() != identity:
+            raise ValueError("preview identity mismatch")
+        if (bool(plan[4] or plan[5]) != report["needs_attention"]):
+            raise ValueError("unreported special changes")
+        return gate("attention" if report["needs_attention"] else "clear",
+                    "Propuesta completa de paquetes del sistema.",
+                    id=identity, plan=plan, additions=len(plan[3]), removals=len(plan[4]))
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError, TypeError):
+        return gate("failed", "No se pudo preparar una propuesta completa de los paquetes del sistema.")
+
+
 def preflight(directory: Path) -> dict:
-    return {"protocol": 1, "doctor": doctor_check(), "cache": cache_check(),
-            "arch_news": news_check(directory)}
+    doctor = doctor_check()
+    cache = cache_check()
+    news = news_check(directory)
+    plan = repository_plan() if all(g["state"] == "clear" for g in (doctor, cache)) else gate("not_checked")
+    return {"protocol": 1, "doctor": doctor, "cache": cache,
+            "arch_news": news, "repository_plan": plan}
 
 
 def main():

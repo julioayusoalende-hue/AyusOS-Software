@@ -35,6 +35,7 @@ struct DbPackage {
     std::int64_t install_date{};
     std::string_view architecture{"any"};
     std::string_view installed_repo{};
+    std::string_view sha256{};
 };
 
 struct AlpmDb {
@@ -90,6 +91,7 @@ struct AlpmDb {
         section("NAME", pkg.name);
         section("VERSION", pkg.version);
         section("ARCH", pkg.architecture);
+        section("SHA256SUM", pkg.sha256);
         if (pkg.build_date > 0) {
             section("BUILDDATE", std::to_string(pkg.build_date));
         }

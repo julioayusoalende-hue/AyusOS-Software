@@ -96,6 +96,12 @@ struct Plan {
         std::string version;
         bool requested{};
         bool installed{};
+        // Exact identity of sync additions and the previously installed version.
+        // Empty digest means the repository metadata did not provide one.
+        std::string repository{};
+        std::string architecture{};
+        std::string sha256{};
+        std::string previous_version{};
     };
     struct Optional {
         std::string name;
@@ -105,6 +111,7 @@ struct Plan {
     std::vector<Package> remove;
     std::vector<Optional> optionals;
     std::int64_t download_size{};
+    std::uint32_t question_mask{}; // actual libalpm questions raised during preview
 };
 
 struct PlanError {

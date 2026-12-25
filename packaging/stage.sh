@@ -14,7 +14,7 @@ grep -Eq '^CMAKE_INSTALL_LIBDIR:(PATH|STRING|UNINITIALIZED)=lib$' "$build/CMakeC
 umask 022
 mkdir -p -- "$out"
 DESTDIR="$out" cmake --install "$build"
-for program in usr/bin/cachyos-pi usr/bin/cachyos-pi-scan usr/lib/cachyos-pi/cachyos-pi-helper usr/lib/ayusos/software-update-status.py usr/lib/ayusos/software-preflight.py; do
+for program in usr/bin/cachyos-pi usr/bin/cachyos-pi-scan usr/bin/ayusos-software-plan usr/lib/cachyos-pi/cachyos-pi-helper usr/lib/ayusos/software-update-status.py usr/lib/ayusos/software-preflight.py; do
     test -f "$out/$program" && test -x "$out/$program"
 done
 test -f "$out/usr/share/polkit-1/actions/org.cachyos.cachyos-pi.policy"

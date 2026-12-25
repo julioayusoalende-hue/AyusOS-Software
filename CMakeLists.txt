@@ -160,6 +160,10 @@ qt_add_executable(${PROJECT_NAME}
     src/wheelscroll.hpp src/wheelscroll.cpp
     src/packageselection.hpp src/backend.hpp src/backend.cpp)
 
+qt_add_executable(ayusos-software-plan src/ayusplan/main.cpp src/ayusplan.hpp)
+target_include_directories(ayusos-software-plan PRIVATE src)
+target_link_libraries(ayusos-software-plan PRIVATE project_options project_warnings pi::pi Qt6::Core)
+
 add_theme_catalog(${PROJECT_NAME})
 target_compile_definitions(${PROJECT_NAME} PRIVATE AYUSOS_UPDATE_STATUS_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-update-status.py"
     AYUSOS_UPDATE_PREFLIGHT_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-preflight.py")
@@ -275,7 +279,7 @@ configure_file(org.cachyos.cachyos-pi.policy.in org.cachyos.cachyos-pi.policy @O
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS tools/ayusos/gui_status.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-update-status.py)
 install(PROGRAMS tools/ayusos/preflight.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-preflight.py)
-install(TARGETS cachyos-pi-scan RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS cachyos-pi-scan ayusos-software-plan RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS cachyos-pi-helper RUNTIME DESTINATION ${PI_HELPER_DIR})
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.cachyos.cachyos-pi.policy"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
@@ -296,6 +300,10 @@ if(BUILD_TESTING)
     target_include_directories(test-ayusupdateflow PRIVATE src)
     target_link_libraries(test-ayusupdateflow PRIVATE project_options project_warnings)
     add_test(NAME ayusos-update-flow COMMAND test-ayusupdateflow)
+    qt_add_executable(test-ayusplan tests/test_ayusplan.cpp src/ayusplan.hpp)
+    target_include_directories(test-ayusplan PRIVATE src)
+    target_link_libraries(test-ayusplan PRIVATE project_options project_warnings pi::pi Qt6::Core)
+    add_test(NAME ayusos-exact-plan COMMAND test-ayusplan)
     add_test(NAME ayusos-update-status COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_gui_status.py)
     add_test(NAME ayusos-preflight COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_preflight.py)
     find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
