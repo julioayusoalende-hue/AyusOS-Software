@@ -17,6 +17,8 @@ Fork mantenido por AyusOS de [CachyOS Package Installer](https://github.com/Cach
 
 [Contrato técnico y validación pendiente del ejecutor nativo](docs/native-transaction.md).
 
+El acceso de escritorio **Actualizaciones** y el parámetro `--updates` abren directamente la vista unificada; sirven como punto de integración futuro con la bandeja y el Centro de control, que se mantienen sin cambios en estable.
+
 ## Documentación original de upstream
 
 # cachyos-packageinstaller

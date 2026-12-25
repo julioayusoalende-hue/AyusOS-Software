@@ -14,19 +14,23 @@ grep -Eq '^CMAKE_INSTALL_LIBDIR:(PATH|STRING|UNINITIALIZED)=lib$' "$build/CMakeC
 umask 022
 mkdir -p -- "$out"
 DESTDIR="$out" cmake --install "$build"
-for program in usr/bin/cachyos-pi usr/bin/cachyos-pi-scan usr/bin/ayusos-software-plan usr/bin/ayusos-flatpak-plan usr/lib/cachyos-pi/cachyos-pi-helper usr/lib/ayusos/software-update-status.py usr/lib/ayusos/software-preflight.py; do
+for program in usr/bin/cachyos-pi usr/bin/cachyos-pi-scan usr/bin/ayusos-software-plan usr/bin/ayusos-flatpak-plan usr/lib/cachyos-pi/cachyos-pi-helper usr/lib/ayusos/software-update-status.py usr/lib/ayusos/software-preflight.py usr/lib/ayusos/software-postflight.py; do
     test -f "$out/$program" && test -x "$out/$program"
 done
 test -f "$out/usr/share/polkit-1/actions/org.cachyos.cachyos-pi.policy"
 test -f "$out/usr/share/metainfo/org.cachyos.cachyos-pi.metainfo.xml"
 test -f "$out/usr/share/licenses/ayusos-software/LICENSE"
 test -f "$out/usr/share/licenses/ayusos-software/THIRD-PARTY.md"
+cmp -- "$src/packaging/source-pins.tsv" "$out/usr/share/ayusos-software/build/source-pins.tsv"
+cmp -- "$src/packaging/version.tsv" "$out/usr/share/ayusos-software/build/version.tsv"
 test -f "$out/usr/share/icons/hicolor/scalable/apps/ayusos-software.svg"
 grep -Fxq 'Name=AyusOS Software' "$out/usr/share/applications/cachyos-pi.desktop"
+grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' "$out/usr/share/applications/cachyos-pi.desktop"
 grep -Fxq 'Icon=ayusos-software' "$out/usr/share/applications/cachyos-pi.desktop"
 cmp -- "$src/icons/ayusos-software.svg" "$out/usr/share/icons/hicolor/scalable/apps/ayusos-software.svg"
 cmp -- "$src/tools/ayusos/gui_status.py" "$out/usr/lib/ayusos/software-update-status.py"
 cmp -- "$src/tools/ayusos/preflight.py" "$out/usr/lib/ayusos/software-preflight.py"
+cmp -- "$src/tools/ayusos/postflight.py" "$out/usr/lib/ayusos/software-postflight.py"
 # Packaging metadata deliberately emitted outside the filesystem image.
 install -m644 -- "$src/packaging/runtime.tsv" "$out.runtime.tsv"
 install -m644 -- "$src/packaging/version.tsv" "$out.version.tsv"

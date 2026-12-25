@@ -31,19 +31,22 @@ include(CPM)
 CPMAddPackage(
     NAME rapidyaml
     GITHUB_REPOSITORY biojppm/rapidyaml
-    GIT_TAG v0.16.0
+    VERSION 0.16.0
+    GIT_TAG f8ac8dd50f4f7916579d55a05ebf9c6488e52670
     EXCLUDE_FROM_ALL YES
 )
 CPMAddPackage(
     NAME fmt
     GITHUB_REPOSITORY fmtlib/fmt
-    GIT_TAG 12.2.0
+    VERSION 12.2.0
+    GIT_TAG 1be298e1bd68957e4cd352e1f676f00e07dcfb57
     EXCLUDE_FROM_ALL YES
 )
 CPMAddPackage(
     NAME spdlog
     GITHUB_REPOSITORY gabime/spdlog
-    GIT_TAG v1.17.0
+    VERSION 1.17.0
+    GIT_TAG 79524ddd08a4ec981b7fea76afd08ee05f83755d
     EXCLUDE_FROM_ALL YES
 )
 # header-only, its CMakeLists builds tests and examples
@@ -56,7 +59,8 @@ CPMAddPackage(
 CPMAddPackage(
     NAME pfr
     GITHUB_REPOSITORY boostorg/pfr
-    GIT_TAG boost-1.92.0
+    VERSION 1.92.0
+    GIT_TAG 401385c240027423acbb1eb6dea2abe0043db5aa
     EXCLUDE_FROM_ALL YES
     OPTIONS "BUILD_TESTING OFF"
 )
@@ -64,7 +68,8 @@ CPMAddPackage(
 CPMAddPackage(
     NAME backward
     GITHUB_REPOSITORY bombela/backward-cpp
-    GIT_TAG v1.6
+    VERSION 1.6
+    GIT_TAG 3bb9240cb15459768adb3e7d963a20e1523a6294
     DOWNLOAD_ONLY YES
 )
 
@@ -286,6 +291,7 @@ configure_file(org.cachyos.cachyos-pi.policy.in org.cachyos.cachyos-pi.policy @O
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS tools/ayusos/gui_status.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-update-status.py)
 install(PROGRAMS tools/ayusos/preflight.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-preflight.py)
+install(PROGRAMS tools/ayusos/postflight.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-postflight.py)
 install(TARGETS cachyos-pi-scan ayusos-software-plan RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS cachyos-pi-helper RUNTIME DESTINATION ${PI_HELPER_DIR})
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.cachyos.cachyos-pi.policy"
@@ -295,6 +301,7 @@ install(FILES org.cachyos.cachyos-pi.metainfo.xml DESTINATION ${CMAKE_INSTALL_DA
 install(FILES icons/cachyos-pi.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
 install(FILES icons/ayusos-software.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE THIRD-PARTY.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ayusos-software)
+install(FILES packaging/source-pins.tsv packaging/version.tsv DESTINATION ${CMAKE_INSTALL_DATADIR}/ayusos-software/build)
 install(DIRECTORY LICENSES/ DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ayusos-software/LICENSES)
 install(FILES ${PI_THEME_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/cachyos-pi/themes)
 
@@ -331,6 +338,8 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME ayusos-update-status COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_gui_status.py)
     add_test(NAME ayusos-preflight COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_preflight.py)
+    add_test(NAME ayusos-postflight COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_postflight.py)
+    add_test(NAME ayusos-distro-migration-static COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/packaging/test_prepare_distro_integration.py)
     find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
     qt_add_executable(test-pkgscan tests/test_pkgscan.cpp)
     target_compile_definitions(test-pkgscan PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")

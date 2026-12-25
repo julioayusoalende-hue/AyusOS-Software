@@ -29,3 +29,30 @@ estable, sin publicar durante el desarrollo.
 El actualizador de AyusOS Update sigue siendo la alternativa estable hasta
 completar y probar la actualización gráfica; el staging experimental no
 modifica sus archivos.
+
+## Preparar el cambio del publicador (sin modificar las ramas)
+
+El generador `prepare-distro-integration.py` produce dos parches revisables
+para los commits de AyusOS-Linux y AyusOS-Rolling fijados en su código. Exige
+checkouts limpios y exactos, no los modifica; escribirá únicamente los
+parches y un registro de entradas en el directorio de salida.
+
+```bash
+python3 packaging/prepare-distro-integration.py \
+  --source /ruta/al/checkout-de-AyusOS-Linux \
+  --rolling /ruta/al/checkout-de-AyusOS-Rolling \
+  --fork-sha COMMIT_FORK_VALIDADO \
+  --out /ruta/nueva/de/parches
+```
+
+El parche omite el paquete binario de CachyOS durante la construcción,
+compila el fork fijado, valida su staging y metadatos propios, impide
+colisiones de archivos y añade Flatpak a las entradas ABI del publicador.
+Conserva las pruebas de migración desde el software histórico. Los parches
+se han generado y aplicado únicamente a copias de los archivos fijados,
+con sintaxis Bash/YAML, pin de origen y rechazo de colisión comprobados.
+No se han aplicado en ninguna rama estable ni se han construido paquetes
+estables con ellos. El publicador firmado requiere aún la matriz de
+regresión e instalación completa del contrato de transacción.
+
+Las dependencias C++ descargadas por CPM se fijan en revisiones completas de Git, registradas en `source-pins.tsv`. Los cambios de esas revisiones y de ABI del sistema se validarán en CI; no se sigue automáticamente una etiqueta que pueda moverse.

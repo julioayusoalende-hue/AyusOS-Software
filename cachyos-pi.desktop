@@ -54,3 +54,10 @@ Categories=System
 MimeType=application/vnd.appimage;application/x-iso9660-appimage;
 Keywords=store;software;app store;apps;packages;package manager;installer;install;applications;repository;
 Type=Application
+Actions=Updates;
+
+[Desktop Action Updates]
+Name=Updates
+Name[es]=Actualizaciones
+Exec=/usr/bin/cachyos-pi --updates
+Icon=ayusos-software

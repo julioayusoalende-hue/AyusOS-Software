@@ -60,12 +60,17 @@ META
 build_app 1 home
 chmod -R a+rX "$root/repo"
 testuser flatpak --user remote-add --gpg-import="$root/lab-key.gpg" ayus-lab "file://$root/repo"
+# Establish an empty, readable system scope in the disposable container too.
+flatpak --system remote-add --gpg-import="$root/lab-key.gpg" ayus-lab "file://$root/repo"
 testuser flatpak --user install --noninteractive ayus-lab runtime/org.ayusos.PlanRuntime/x86_64/stable app/org.ayusos.PlanApp/x86_64/stable
 old=$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)
 [[ $old =~ ^[0-9a-f]{64}$ ]]
 build_app 2 home
 chmod -R a+rX "$root/repo"
-testuser /usr/bin/ayusos-flatpak-plan > "$out/flatpak-plan-normal.json"
+if ! testuser /usr/bin/ayusos-flatpak-plan > "$out/flatpak-plan-normal.json"; then
+    cat "$out/flatpak-plan-normal.json"
+    exit 5
+fi
 expected=$(ostree --repo="$root/repo" rev-parse app/org.ayusos.PlanApp/x86_64/stable)
 python - "$out/flatpak-plan-normal.json" "$old" "$expected" <<'PY'
 import json,sys
@@ -97,7 +102,10 @@ test "$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)" == "$exp
 old="$expected"
 build_app 3 host
 chmod -R a+rX "$root/repo"
-testuser /usr/bin/ayusos-flatpak-plan > "$out/flatpak-plan-permissions.json"
+if ! testuser /usr/bin/ayusos-flatpak-plan > "$out/flatpak-plan-permissions.json"; then
+    cat "$out/flatpak-plan-permissions.json"
+    exit 5
+fi
 python - "$out/flatpak-plan-permissions.json" "$old" <<'PY'
 import json,sys
 report=json.load(open(sys.argv[1]))

@@ -23,6 +23,17 @@ struct Error {
     ~Error() { if (value) g_error_free(value); }
 };
 
+QString diagnostic;
+QString nativeDomain;
+int nativeCode=0;
+void diagnose(const char* code, const Error* error=nullptr) {
+    diagnostic=QString::fromLatin1(code);
+    if (error && error->value) {
+        nativeDomain=QString::fromLatin1(g_quark_to_string(error->value->domain));
+        nativeCode=error->value->code;
+    }
+}
+
 using Metadata = ayusos::flatpak::Metadata;
 using ayusos::flatpak::fingerprints;
 
@@ -52,7 +63,7 @@ using Inventory = QMap<QString, Installed>;
 std::optional<Inventory> inventory(FlatpakInstallation* installation) {
     Error error;
     Array refs(flatpak_installation_list_installed_refs(installation, nullptr, &error.value), &g_ptr_array_unref);
-    if (!refs || refs->len > 20000) return std::nullopt;
+    if (!refs || refs->len > 20000) { diagnose("installed-ref-query",&error); return std::nullopt; }
     Inventory result;
     for (guint i = 0; i < refs->len; ++i) {
         auto* ref = FLATPAK_INSTALLED_REF(g_ptr_array_index(refs.get(), i));
@@ -60,7 +71,10 @@ std::optional<Inventory> inventory(FlatpakInstallation* installation) {
         const auto name = string(formatted.get());
         const auto commit = string(flatpak_ref_get_commit(FLATPAK_REF(ref)));
         const auto origin = string(flatpak_installed_ref_get_origin(ref));
-        if (!refToken(name) || !checksum(commit) || !idToken(origin) || result.contains(name)) return std::nullopt;
+        if (!refToken(name) || !checksum(commit) || !idToken(origin) || result.contains(name)) {
+            diagnose("installed-ref-identity");
+            return std::nullopt;
+        }
         result.insert(name, {commit, origin});
     }
     return result;
@@ -104,6 +118,7 @@ bool captureRows(FlatpakTransaction* transaction, Preview& p) {
         const auto type = flatpak_transaction_operation_get_operation_type(op);
         // No rebase, removal, or bundle installation is silently accepted.
         if (type != FLATPAK_TRANSACTION_OPERATION_UPDATE && type != FLATPAK_TRANSACTION_OPERATION_INSTALL) {
+            diagnose("special-operation");
             p.valid = false;
             p.special = true;
             break;
@@ -111,18 +126,21 @@ bool captureRows(FlatpakTransaction* transaction, Preview& p) {
         const auto ref = string(flatpak_transaction_operation_get_ref(op));
         const auto remote = string(flatpak_transaction_operation_get_remote(op));
         const auto commit = string(flatpak_transaction_operation_get_commit(op));
-        if (!refToken(ref) || !idToken(remote) || !checksum(commit) || p.rows.contains(ref)) { p.valid = false; break; }
+        if (!refToken(ref) || !idToken(remote) || !checksum(commit) || p.rows.contains(ref)) { diagnose("operation-identity"); p.valid = false; break; }
         const auto previous = p.installed.value(ref);
         const auto nextMeta = fingerprints(flatpak_transaction_operation_get_metadata(op));
         const auto oldMeta = fingerprints(flatpak_transaction_operation_get_old_metadata(op));
         const bool updating = type == FLATPAK_TRANSACTION_OPERATION_UPDATE;
-        if (!nextMeta || (updating && (!p.installed.contains(ref) || !oldMeta))) { p.valid = false; break; }
+        if (!nextMeta || (updating && (!p.installed.contains(ref) || !oldMeta))) {
+            diagnose(!nextMeta ? "new-metadata" : !p.installed.contains(ref) ? "previous-ref-not-found" : "old-metadata");
+            p.valid = false; break;
+        }
         Error error;
         Object<FlatpakRemote> repo(flatpak_installation_get_remote_by_name(p.installation, remote.toUtf8().constData(),
                                     nullptr, &error.value), &g_object_unref);
-        if (!repo) { p.valid = false; break; }
+        if (!repo) { diagnose("remote-query",&error); p.valid = false; break; }
         Str url(flatpak_remote_get_url(repo.get()), &g_free);
-        if (!url || string(url.get()).isEmpty()) { p.valid = false; break; }
+        if (!url || string(url.get()).isEmpty()) { diagnose("remote-url"); p.valid = false; break; }
         const bool signedRemote = flatpak_remote_get_gpg_verify(repo.get());
         const bool permissionsChanged = !oldMeta || oldMeta->permissions != nextMeta->permissions;
         const bool requiresAuth = flatpak_transaction_operation_get_requires_authentication(op);
@@ -187,18 +205,18 @@ gboolean noRebase(FlatpakTransaction*, gchar*, gchar*, gchar*, gchar*, GStrv, gp
 std::optional<QJsonObject> preview(FlatpakInstallation* installation, const QString& approved={}) {
     flatpak_installation_set_no_interaction(installation, TRUE);
     const auto id = string(flatpak_installation_get_id(installation));
-    if (!idToken(id)) return std::nullopt;
+    if (!idToken(id)) { diagnose("installation-id"); return std::nullopt; }
     const auto scope = flatpak_installation_get_is_user(installation) ? QStringLiteral("user") : QStringLiteral("system:") + id;
     const auto before = inventory(installation);
     if (!before) return std::nullopt;
     Error error;
     Array updates(flatpak_installation_list_installed_refs_for_update(installation, nullptr, &error.value), &g_ptr_array_unref);
-    if (!updates || updates->len > 20000) return std::nullopt;
+    if (!updates || updates->len > 20000) { diagnose("updates-query",&error); return std::nullopt; }
     Preview state{.installation=installation, .installed=*before, .scope=scope, .approved=approved};
     if (!approved.isEmpty() && (!flatpak_installation_get_is_user(installation) || updates->len==0)) return std::nullopt;
     if (updates->len > 0) {
         Object<FlatpakTransaction> tx(flatpak_transaction_new_for_installation(installation, nullptr, &error.value), &g_object_unref);
-        if (!tx) return std::nullopt;
+        if (!tx) { diagnose("transaction-creation",&error); return std::nullopt; }
         g_object_set(G_OBJECT(tx.get()), "no-interaction", TRUE, nullptr);
         flatpak_transaction_set_no_deploy(tx.get(), approved.isEmpty());
         flatpak_transaction_set_disable_prune(tx.get(), TRUE);
@@ -212,15 +230,22 @@ std::optional<QJsonObject> preview(FlatpakInstallation* installation, const QStr
             auto* ref = FLATPAK_REF(g_ptr_array_index(updates.get(), i));
             Str name(flatpak_ref_format_ref(ref), &g_free);
             if (!name || !refToken(string(name.get())) ||
-                !flatpak_transaction_add_update(tx.get(), name.get(), nullptr, nullptr, &error.value)) return std::nullopt;
+                !flatpak_transaction_add_update(tx.get(), name.get(), nullptr, nullptr, &error.value)) { diagnose("transaction-add-update",&error); return std::nullopt; }
         }
         const bool ok = flatpak_transaction_run(tx.get(), nullptr, &error.value);
         if (approved.isEmpty()) {
             if (ok || !state.captured || !state.valid || state.special
-                || !error.value || !g_error_matches(error.value, FLATPAK_ERROR, FLATPAK_ERROR_ABORTED)) return std::nullopt;
+                || !error.value || !g_error_matches(error.value, FLATPAK_ERROR, FLATPAK_ERROR_ABORTED)) {
+                if (diagnostic.isEmpty()) diagnose(ok ? "preview-returned-success" :
+                    !state.captured ? "preview-no-ready" : state.special ? "preview-special" : "preview-unexpected-error",&error);
+                return std::nullopt;
+            }
         } else {
             if (!ok || !state.preAuthMatched || !state.readyMatched || state.operationFailed ||
-                !state.valid || state.special || !exactMatch(state)) return std::nullopt;
+                !state.valid || state.special || !exactMatch(state)) {
+                if (diagnostic.isEmpty()) diagnose("apply-not-confirmed",&error);
+                return std::nullopt;
+            }
         }
     }
     const auto after = inventory(installation);
@@ -233,7 +258,7 @@ std::optional<QJsonObject> preview(FlatpakInstallation* installation, const QStr
             expected[it.key()].commit=row.at(5).toString();
         }
     }
-    if (*after!=expected) return std::nullopt;
+    if (*after!=expected) { diagnose("inventory-changed"); return std::nullopt; }
     return scopeReport(state);
 }
 
@@ -244,7 +269,9 @@ int output(const QJsonObject& value, int code) {
     return code;
 }
 int failure() {
-    return output({{QStringLiteral("protocol"),1}, {QStringLiteral("state"),QStringLiteral("unconfirmed")}},5);
+    return output({{QStringLiteral("protocol"),1}, {QStringLiteral("state"),QStringLiteral("unconfirmed")},
+                   {QStringLiteral("reason"),diagnostic.isEmpty()?QStringLiteral("unsupported-or-incomplete-scope"):diagnostic},
+                   {QStringLiteral("native_domain"),nativeDomain},{QStringLiteral("native_code"),nativeCode}},5);
 }
 }
 
@@ -256,7 +283,7 @@ int main(int argc, char** argv) {
     if (args.size()!=1 && !applying) return failure();
     Error error;
     Object<FlatpakInstallation> user(flatpak_installation_new_user(nullptr,&error.value), &g_object_unref);
-    if (!user) return failure();
+    if (!user) { diagnose("user-installation",&error); return failure(); }
     if (applying) {
         const auto applied=preview(user.get(),args.at(2));
         if (!applied) return failure();
@@ -265,7 +292,7 @@ int main(int argc, char** argv) {
                        {QStringLiteral("id"),applied->value(QStringLiteral("id"))}},0);
     }
     Array system(flatpak_get_system_installations(nullptr,&error.value),&g_ptr_array_unref);
-    if (!system) return failure();
+    if (!system) { diagnose("system-installations",&error); return failure(); }
     QMap<QString,QJsonObject> scopes;
     const auto personal=preview(user.get());
     if (!personal) return failure();
@@ -280,7 +307,7 @@ int main(int argc, char** argv) {
     if (!scopes.contains(QStringLiteral("system:default"))) {
         Error defaultError;
         Object<FlatpakInstallation> fallback(flatpak_installation_new_system(nullptr,&defaultError.value),&g_object_unref);
-        if (!fallback) return failure();
+        if (!fallback) { diagnose("default-system-installation",&defaultError); return failure(); }
         const auto plan=preview(fallback.get());
         if (!plan || plan->value(QStringLiteral("scope")).toString()!=QStringLiteral("system:default")) return failure();
         scopes.insert(QStringLiteral("system:default"),*plan);

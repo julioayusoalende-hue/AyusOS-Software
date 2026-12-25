@@ -18,13 +18,12 @@ printf 'PlanApp 4.0\n' >"$state/last_updates_check_flatpak"
 cp "$state/last_updates_check_flatpak" "$state/last_updates_check"
 
 export QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software LANG=C.UTF-8 LC_ALL=C.UTF-8
-/usr/bin/cachyos-pi >"$out/flatpak-gui.log" 2>&1 &
+/usr/bin/cachyos-pi --updates >"$out/flatpak-gui.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 wid=$(timeout 30s xdotool search --sync --onlyvisible --name '^AyusOS Software$' | head -1)
 xdotool windowmove "$wid" 10 10
 xdotool windowsize "$wid" 1220 800
-xdotool mousemove --window "$wid" 100 238 click 1
 
 # Derive input positions from recognized text in every screenshot instead of
 # reusing the positions of a previous screen or depending on one font.

@@ -26,14 +26,13 @@ printf '%s\n' 'AurExample 1 -> 2' >"$state/last_updates_check_aur"
 printf '%s\n' 'FlatExample 2.0' >"$state/last_updates_check_flatpak"
 cat "$state"/last_updates_check_{packages,aur,flatpak} >"$state/last_updates_check"
 
-/usr/bin/cachyos-pi >"$out/gui.log" 2>&1 &
+/usr/bin/cachyos-pi --updates >"$out/gui.log" 2>&1 &
 pid=$!
 timeout 30s xdotool search --sync --onlyvisible --name '^AyusOS Software$' >"$tmp/windows"
 read -r wid <"$tmp/windows"
 test -n "$wid"
 xdotool windowmove "$wid" 10 10
 xdotool windowsize "$wid" 1220 800
-xdotool mousemove --window "$wid" 100 238 click 1
 
 capture_text() {
     local image=$1

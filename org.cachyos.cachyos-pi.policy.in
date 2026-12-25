@@ -3,8 +3,8 @@
 "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
 <policyconfig>
 
-  <vendor>CachyOS</vendor>
-  <vendor_url>https://github.com/CachyOS/packageinstaller</vendor_url>
+  <vendor>AyusOS</vendor>
+  <vendor_url>https://github.com/julioayusoalende-hue/AyusOS-Software</vendor_url>
 
   <!-- One action per verb of the helper, matched by its first argument: an
        authentication for one of them does not cover another. -->
@@ -12,7 +12,7 @@
   <action id="org.cachyos.cachyos-pi.install">
     <description>Install packages from the repositories</description>
     <message>Authentication is required to install packages from the repositories</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>ayusos-software</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
@@ -25,7 +25,7 @@
   <action id="org.cachyos.cachyos-pi.replace">
     <description>Replace conflicting packages</description>
     <message>Authentication is required to remove conflicting packages during installation or a system update</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>ayusos-software</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
@@ -38,7 +38,7 @@
   <action id="org.cachyos.cachyos-pi.mark-dependencies">
     <description>Mark packages as dependencies</description>
     <message>Authentication is required to mark installed packages as dependencies for automatic cleanup</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>ayusos-software</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
@@ -51,7 +51,7 @@
   <action id="org.cachyos.cachyos-pi.remove">
     <description>Remove packages</description>
     <message>Authentication is required to remove packages</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>ayusos-software</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
@@ -64,7 +64,7 @@
   <action id="org.cachyos.cachyos-pi.upgrade">
     <description>Update the system</description>
     <message>Authentication is required to update the system</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>ayusos-software</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
@@ -77,7 +77,7 @@
   <action id="org.cachyos.cachyos-pi.rate-mirrors">
     <description>Rank the mirrors</description>
     <message>Authentication is required to rank the mirrors</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>ayusos-software</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
@@ -91,7 +91,7 @@
   <action id="org.cachyos.cachyos-pi.install-built">
     <description>Install packages that were built on this computer</description>
     <message>Authentication is required to install packages that were built on this computer</message>
-    <icon_name>cachyos-pi</icon_name>
+    <icon_name>ayusos-software</icon_name>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

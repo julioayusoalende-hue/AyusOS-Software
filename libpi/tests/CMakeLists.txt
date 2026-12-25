@@ -1,7 +1,8 @@
 CPMAddPackage(
     NAME doctest
     GITHUB_REPOSITORY doctest/doctest
-    GIT_TAG v2.5.3
+    VERSION 2.5.3
+    GIT_TAG 2d0a9359a60c51affe2a9bebb1be1dca47868151
     EXCLUDE_FROM_ALL YES)
 
 # doctest main is built once and shared by every test executable

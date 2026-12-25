@@ -86,7 +86,7 @@ Implementación que falta y deberá auditarse de forma independiente:
    revisión segura de configuraciones, conservación de archivos y copias,
    aviso de reinicio y candidatos de servicios (excluir display managers,
    no reiniciar sin consentimiento y revalidar el bloqueo al ejecutar).
-   No introducir sobrescrituras silenciosas de Pacman/DNS.
+   No introducir sobrescrituras silenciosas de Pacman/DNS. El módulo unprivilegiado `software-postflight.py` prepara el resultado de integridad, el recuento de pendientes y la recomendación de reinicio utilizando el helper estable de revisión; servicios e instantáneas permanecen explícitamente sin verificar hasta conectar un helper privilegiado.
 
 ## Matriz de validación antes de plantear estable
 
