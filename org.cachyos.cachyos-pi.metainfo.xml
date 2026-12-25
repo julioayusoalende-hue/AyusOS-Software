@@ -17,7 +17,7 @@
   </developer>
   <description>
     <p>
-      The software center developed for AyusOS Rolling, based on CachyOS Package Installer.
+      The software center for AyusOS Rolling.
       Browse, install and remove packages with metadata from the AppStream catalog.
     </p>
     <p>

@@ -109,6 +109,10 @@ void reject(void* ctx,alpm_question_t* q) noexcept {
     std::fprintf(stderr,"libalpm question rejected: %u\n",static_cast<unsigned>(q->type));
 }
 
+void captureError(void* ctx, alpm_loglevel_t level, const char*, va_list) noexcept {
+    if ((level & ALPM_LOG_ERROR)!=0) *static_cast<bool*>(ctx)=true;
+}
+
 struct TransactionLock {
     alpm_handle_t* h;
     ~TransactionLock() { alpm_trans_release(h); }
@@ -171,7 +175,13 @@ struct LockedUpgrade {
             !notices(cfg,news) || identity!=ayusos::configIdentity(raw,cfg.gpg_dir) || raw!=query(u"/usr/bin/pacman-conf"_s) || asked)
             return fail("proposal changed");
         alpm_logaction(h,"AyusOS","approved %s\n",id.toLatin1().constData());
-        if (alpm_trans_commit(h,&details)!=0 || asked) return fail("commit incomplete");
+        // Pacman may return success even when a post-transaction hook
+        // failed. Packages may already be installed. Do not retry automatically.
+        bool loggedError=false;
+        if (alpm_option_set_logcb(h,captureError,&loggedError)!=0) return fail("logging");
+        const int committed=alpm_trans_commit(h,&details);
+        alpm_option_set_logcb(h,nullptr,nullptr);
+        if (committed!=0 || asked || loggedError) return fail("commit or hook incomplete");
         const auto after=query(u"/usr/bin/pacman"_s,{u"-Q"_s}).split('\n');
         for (const auto& row:plan.add)
             if (!after.contains(QByteArray::fromStdString(row.name+" "+row.version))) return fail("verify");

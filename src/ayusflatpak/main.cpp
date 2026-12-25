@@ -209,6 +209,13 @@ std::optional<QJsonObject> preview(FlatpakInstallation* installation, const QStr
     const auto scope = flatpak_installation_get_is_user(installation) ? QStringLiteral("user") : QStringLiteral("system:") + id;
     const auto before = inventory(installation);
     if (!before) return std::nullopt;
+    // New installations with zero deployed refs may have no remote
+    // summary yet. Prove the inventory is empty twice. Never reinterpret
+    // a query error on an existing deployment as "up to date".
+    if (before->isEmpty()) {
+        if (!approved.isEmpty() || inventory(installation)!=before) return std::nullopt;
+        return scopeReport(Preview{.installation=installation, .installed=*before, .scope=scope, .approved=approved});
+    }
     Error error;
     Array updates(flatpak_installation_list_installed_refs_for_update(installation, nullptr, &error.value), &g_ptr_array_unref);
     if (!updates || updates->len > 20000) { diagnose("updates-query",&error); return std::nullopt; }

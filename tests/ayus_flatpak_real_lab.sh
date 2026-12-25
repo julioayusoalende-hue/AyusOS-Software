@@ -6,6 +6,15 @@ set -euo pipefail
 out=$(realpath -- "${1:?Indica dónde guardar resultados de prueba}")
 test -x /usr/bin/ayusos-flatpak-plan
 test -d /home/ayus-test
+# Fresh installation without a configured remote must also be verifiable.
+runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-flatpak-plan > "$out/empty-flatpak.json"
+python - "$out/empty-flatpak.json" <<'CHECK'
+import sys,json
+data=json.load(open(sys.argv[1]))
+assert data['state']=='ready'
+assert {row['scope'] for row in data['scopes']}=={'user','system:default'}
+assert all(not row['plan'][3] for row in data['scopes'])
+CHECK
 root=$(mktemp -d /tmp/ayus-flatpak-fixture.XXXXXX)
 chmod 755 "$root"
 cleanup() {

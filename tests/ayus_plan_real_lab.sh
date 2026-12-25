@@ -165,3 +165,26 @@ unlink "$hook"
 test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 2.0
 test ! -e "$lock"
 printf 'AYUSOS_SIGNED_COMMIT_AND_LOCK_PASS\n'
+
+# A failing PostTransaction hook does not undo the installed files.
+# Report partial failure even if libalpm returns zero.
+build 3.0
+runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-next.json"
+id=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$out/repo-next.json")
+cat >"$hook" <<HOOK
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = ayus-plan-test-fixture
+[Action]
+Description = Intentional test failure
+When = PostTransaction
+Exec = /usr/bin/false
+HOOK
+rc=0
+"$helper" "$id" "$digest" > "$out/hook-result" || rc=$?
+test "$rc" = 5
+test ! -s "$out/hook-result"
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 3.0
+test ! -e "$lock"
+echo AYUSOS_POST_HOOK_PARTIAL_REPORTED
