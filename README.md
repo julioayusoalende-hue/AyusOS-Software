@@ -1,205 +1,78 @@
-# cachyos-packageinstaller
+<div align="center">
+  <img src="https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Software/ayusos-development/icons/ayusos-software.svg" alt="Logotipo de AyusOS Software" width="100">
 
-A small app store for CachyOS: browse, install, remove and update packages from
-the CachyOS and Arch repositories, build packages from the AUR, install
-Flatpak apps and add AppImage files to the menu.
+  <h1>AyusOS Software</h1>
+  <p><strong>Instala, actualiza y mantén tu sistema desde un solo lugar.</strong></p>
+  <p>
+    <a href="https://ayusos-linux.transparentjet17.chatgpt.site">Web oficial</a> ·
+    <a href="https://github.com/julioayusoalende-hue/AyusOS-Rolling">AyusOS Rolling</a> ·
+    <a href="https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki">Wiki y ayuda</a> ·
+    <a href="https://github.com/julioayusoalende-hue/AyusOS-Software/tree/ayusos-development">Desarrollo</a>
+  </p>
+  <img alt="Estado: en desarrollo" src="https://img.shields.io/badge/estado-en%20desarrollo-orange">
+  <img alt="Licencia GPL v3 o posterior" src="https://img.shields.io/badge/licencia-GPL--3.0%2B-blue">
+</div>
 
-- **Repositories** are read directly through libalpm; nothing runs as root until
-  you confirm an operation.
-- **Icons and app metadata** come from the system AppStream catalog
-  (`archlinux-appstream-data`, and any other catalog in `/usr/share/swcatalog`).
-  Packages without AppStream data fall back to the icon theme and then to a
-  generated tile, so every package has an icon.
-- **AUR** is opt-in. Search and PKGBUILD review happen in the app; building is
-  delegated to `paru`. A package is cloned for the review, and that checkout is
-  what gets built, so a later change in the AUR cannot slip in. AUR packages it
-  depends on are reviewed in the same way; paru is started so that it cannot
-  fetch anything else from the AUR. Once enabled, the AUR page lists the installed AUR
-  packages that have a newer version. Each update is reviewed like an install;
-  "Review and update all" walks through the reviews and builds the accepted
-  packages in one go.
-- **Flatpak** is opt-in as well and needs no extra build dependency: the app
-  reads the AppStream catalogue Flatpak keeps for its system-wide remotes and
-  runs the `flatpak` command to install (system-wide), remove and update apps.
-  Flatpak asks for permission itself. The Flatpak page lists the installed apps
-  and their updates; remotes other than Flathub are used if they are set up, but
-  are not managed here.
-- **AppImage** is opt-in too. There is no catalogue: a file you downloaded
-  (picked, dropped on the page, or given as `cachyos-pi file.AppImage`) is
-  copied to `~/Applications` and gets a menu entry and an icon, all as your
-  user. Reading the name and icon runs the file's own extractor, so the page
-  asks first. The menu entries carry a mark and are the only record; adding a
-  newer file of the same app replaces the old one.
-  A file can also be taken from a project on GitHub ("From GitHub…", a link
-  like `https://github.com/owner/project`): the AppImage of its newest release
-  is downloaded, the menu entry remembers the project, and a newer release is
-  shown as an update on the page. GitHub is asked at most every six hours, or
-  when "Check for updates" is pressed; nothing is replaced without a click.
-  Releases are not signed: the download is only compared with the size and
-  checksum GitHub lists for it.
-- **PKGBUILD check**: the review page marks lines a reviewer should look at
-  (see below). It is a reading aid and never declares a package safe.
-- **Appearance**: the settings page switches between colour themes (four of our
-  own plus Nord, Dracula, three flavours of Catppuccin, Tokyo Night, Solarized,
-  Gruvbox, Rosé Pine and Everforest, credited in `THIRD-PARTY.md`) and between
-  light, dark and following the desktop. You can also [add a theme](#custom-themes).
-  To see the desktop through the window, turn on **Transparent background**
-  under **Settings → Appearance** and restart the app. Adjust the opacity
-  from 30% to 100%. Your compositor controls whether the background blurs.
-- **Privileges**: the GUI runs as the user. Package operations go through
-  `cachyos-pi-helper`, a tiny pkexec helper that only accepts
-  `install`, `remove`, `replace`, `upgrade`, `mark-dependencies` and `rate-mirrors` (which runs
-  `cachyos-rate-mirrors`), plus the three pacman calls paru makes to
-  install what it built. paru is started with the helper in place of sudo, so one
-  authentication covers a whole AUR build. Each operation has its own polkit
-  action and prompt: being allowed to install from the repositories does not
-  allow installing a package file. pacman runs in a session of its own and is
-  never interrupted. Replacing conflicting packages requires a fresh authorization.
-  After installing new optional dependencies, the app requests separate authorization
-  to mark them with `pacman -D --asdeps` so they can be cleaned up as orphans.
-  For an upgrade or replacement, the helper reads the configured hook directories
-  with pacman-conf and adds a temporary rule for that transaction. While holding
-  the database lock, pacman stops if it would remove an unapproved package.
-  When replacing packages it also checks incoming names against the preview.
-  If a refresh changes these lists, open the preview again to review the changes.
+## Nuestra visión
 
-## Screenshots
+AyusOS Software es el proyecto de centro de software propio de **AyusOS Rolling**, nuestra distribución basada en Arch Linux que incorpora componentes de CachyOS y el escritorio KDE Plasma.
 
-| | |
+Queremos que disfrutar de una distribución rolling release no implique dominar la terminal, Pacman o los detalles internos del mantenimiento del sistema. La idea es reunir la instalación de aplicaciones, sus actualizaciones y las tareas habituales de mantenimiento en una interfaz sencilla, en español y pensada también para quienes llegan a Linux por primera vez.
+
+## De dónde nace el proyecto
+
+AyusOS Rolling ya cuenta con un centro de software derivado de CachyOS Package Installer y con **AyusOS Update**, su herramienta de actualización y mantenimiento. Ambas piezas han aportado funciones útiles; el siguiente paso es integrarlas en una experiencia coherente.
+
+AyusOS Software nace como una bifurcación mantenida por el proyecto AyusOS de [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller). Tomamos como base su versión 2.1.0, conservando el trabajo y la autoría de sus desarrolladores.
+
+El objetivo es mantener una identidad, un código y un proceso de publicación propios. Las mejoras de CachyOS podrán incorporarse selectivamente, después de revisarlas y comprobar su compatibilidad; no se sustituirá automáticamente nuestro centro de software cada vez que el proyecto original se actualice.
+
+La sencillez de uso de gestores gráficos como Pamac es una referencia para la experiencia que buscamos, no la base del código de AyusOS Software.
+
+## Qué queremos conseguir
+
+| Función | Objetivo |
 | --- | --- |
-| ![Start page with the CachyOS picks](screenshots/discover.png) | ![Package details with AppStream screenshots](screenshots/details.png) |
-| Start page | Package details |
-| ![AUR review page with the findings of the PKGBUILD check](screenshots/aur-review.png) | ![AUR page listing updates for installed AUR packages](screenshots/aur-updates.png) |
-| PKGBUILD review with the automatic check | Updates for AUR packages |
+| **Centro de aplicaciones** | Buscar, instalar, desinstalar y gestionar software desde una sola interfaz. |
+| **Actualizaciones unificadas** | Reunir los paquetes del sistema, AUR y Flatpak y ofrecer una única propuesta de actualización. |
+| **Mantenimiento sencillo** | Realizar las comprobaciones rutinarias en segundo plano, sin obligar al usuario a interpretar configuraciones de Pacman. |
+| **Seguridad y transparencia** | Verificar las operaciones antes de ejecutarlas, respetar los permisos y las firmas, y avisar de los cambios realmente importantes. |
+| **Recuperación y continuidad** | Integrar las herramientas de recuperación de AyusOS, incluida la gestión de instantáneas cuando esté configurada, y facilitar los reinicios necesarios. |
+| **Integración con el escritorio** | Mantener el aviso de actualizaciones en la bandeja y el acceso desde AyusOS Control Center. |
 
-## Dependencies
+## Así queremos que sea una actualización
 
-Build:
-```sh
-sudo pacman -S --needed base-devel cmake git ninja qt6-base qt6-declarative qt6-tools appstream-qt pacman elfutils vulkan-headers
-```
+1. AyusOS comprueba si hay novedades y muestra las actualizaciones disponibles.
+2. El usuario abre AyusOS Software, consulta la propuesta y pulsa **Actualizar todo**.
+3. El sistema realiza las comprobaciones de seguridad y aplica las operaciones autorizadas.
+4. Si todo es correcto, informa del resultado. Si hay una incidencia real, explica qué sucede y ofrece una opción segura.
 
-Qt 6.10 or newer and a C++26 compiler (GCC 15+, Clang 20+) are required.
+La confirmación ordinaria debe ser sencilla. Las excepciones, como cambios de permisos, recetas comunitarias que requieren revisión, conflictos de paquetes o reinicios del equipo, deben tratarse con claridad. Automatizar no significa aceptar cualquier cambio sin comprobarlo ni eliminar las posibilidades de recuperación.
 
-Runtime: `qt6-declarative`, `appstream-qt`, `archlinux-appstream-data`, `polkit`, `elfutils` (if built with libdw),
-`kimageformats` (the Arch icon cache is JPEG XL). Optional: `paru` and `git` (AUR review and builds),
-`flatpak` (Flatpak apps), `fuse2` (most AppImages need it to start), `pacman-contrib` (`checkupdates`, to see updates without refreshing the system
-databases), `cachyos-rate-mirrors` (ranking the mirrors from the settings).
+## Estado actual del desarrollo
 
-## Building
+> **Proyecto en desarrollo.** El nuevo motor integrado todavía no sustituye al AyusOS Update de la versión estable. No es necesario reinstalar AyusOS Rolling ni instalar manualmente este fork.
 
-```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-cmake --build build
-sudo cmake --install build
-```
+Ya contamos con una primera vista común de actualizaciones, un empaquetado propio, la preparación de propuestas exactas de Pacman y pruebas reales del motor experimental de Flatpak de usuario. También se está trabajando en la validación de recetas AUR, en las comprobaciones previas y posteriores y en la migración del publicador.
 
-An uninstalled build can be run as `build/cachyos-pi`; without the installed
-helper it runs `build/cachyos-pi-helper` through pkexec's generic prompt.
+Queda por completar y validar la transacción gráfica integral, incluidas las operaciones privilegiadas del sistema y su integración con la recuperación. Antes de plantear la publicación estable, se realizarán pruebas en instalaciones de AyusOS Rolling y se comprobará que las actualizaciones y la recuperación funcionan conjuntamente.
 
-Run the tests with `ctest --test-dir build`.
+Puedes consultar el progreso en la [rama activa de desarrollo](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/ayusos-development), las [pruebas automatizadas](https://github.com/julioayusoalende-hue/AyusOS-Software/actions) y el [documento técnico de integración y validación](https://github.com/julioayusoalende-hue/AyusOS-Software/blob/ayusos-development/docs/native-transaction.md).
 
-To translate a packaged name or hint, list its ID in
-[`i18n/theme-ids.ts`](i18n/theme-ids.ts) and run
-`cmake --build build --target update_translations`. For example,
-`theme.classic.hint` refers to `hint` in [classic.json](themes/classic.json).
-Keep the ID as the source so untranslated labels fall back to JSON.
-Review translations when the English wording changes. Changing the text
-doesn't change the ID.
+## Descargas y ayuda
 
-## Custom themes
+Si quieres utilizar AyusOS hoy, descarga la versión estable de [AyusOS Rolling](https://github.com/julioayusoalende-hue/AyusOS-Rolling#descargar-y-verificar-la-iso) y utiliza las herramientas que ya incluye. En la [wiki de AyusOS Linux](https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki) encontrarás guías de instalación, configuración, mantenimiento y resolución de incidencias.
 
-Give each theme a directory under `~/.config/CachyOS/cachyos-pi/`, beside
-the existing `~/.config/CachyOS/cachyos-pi.conf` settings file. If you set
-`XDG_CONFIG_HOME`, use that directory in place of `~/.config`.
+Si quieres contribuir al desarrollo, consulta la rama activa y comparte tus propuestas e incidencias en GitHub.
 
-For example, save this as
-`~/.config/CachyOS/cachyos-pi/nord-violet/theme.json`.
+## Licencia y agradecimientos
 
-```json
-{
-    "name": "Nord Violet",
-    "extends": "nord",
-    "dark": { "accent": "#b48ead" },
-    "hero": { "image": "none" }
-}
-```
+AyusOS Software es software libre bajo la [licencia GNU GPL v3 o posterior](LICENSE). Reconocemos y agradecemos a los desarrolladores de [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller), así como a las comunidades de Arch Linux, CachyOS, KDE, Qt y Flatpak. Conservamos la autoría, el historial y los [créditos y licencias de terceros](THIRD-PARTY.md).
 
-Click **Settings → Reload themes**, then select **Nord Violet**. This changes
-the dark accent and hides the banner image in both modes. The rest comes
-from Nord. The app reads theme JSON at startup and on manual reload.
+La documentación técnica original de la base se encuentra en el [proyecto de origen (revisión 2.1.0)](https://github.com/CachyOS/packageinstaller/tree/f34155eedd484ac2036d4121345a243204abd446).
 
-- **Inheritance** uses the filename of one packaged theme without `.json`.
-  Only packaged themes can be parents. User IDs use the directory name with
-  a `user/` prefix, so `nord` and `user/nord` can coexist. Changing the
-  display name keeps the saved selection.
-- **Standalone themes** provide all colours and the banner without
-  `extends`. Copy [classic.json](themes/classic.json) or another file from
-  `/usr/share/cachyos-pi/themes/` into your directory as `theme.json`.
-  Change `name` and optionally add a `hint` or `author`. Use UTF-8 JSON up
-  to 64 KiB. Unknown and duplicate keys are errors.
-- **Colours** use `#RRGGBB` or `#AARRGGBB`. The two palettes are `dark` and
-  `light`. The dialog overlay (`scrim`) and home banner (`hero`) apply to
-  both. When overriding `hero.stops`, supply all three gradient colours.
-- **Artwork** can be `builtin:cachyos-pi`, `builtin:cachyos-logo`, `none`,
-  or a filename such as `banner.png` next to `theme.json`. Omit `hero.image`
-  to inherit it. Home loads the image asynchronously. After replacing an
-  image at the same path, choose **Reload themes** in Settings and return
-  to Home. Missing or unreadable artwork leaves the gradient visible.
+---
 
-Settings reports invalid theme JSON. If an edit breaks the active theme, the
-last valid version stays visible until you fix the file and reload. If the
-theme is deleted or unavailable at startup, the app displays Classic.
-Only Classic also has an embedded copy.
-
-## PKGBUILD check
-
-`src/pkgscan.*` looks at the PKGBUILD, the install scriptlet and other scripts
-shipped with an AUR package, plus the package's AUR record. It only reads text:
-nothing from the package is sourced or executed. Findings have three levels:
-
-| Level | Examples |
-| --- | --- |
-| Dangerous | download piped into a shell, decoded-and-executed text, reverse shells, access to SSH keys or browser data, edits to sudoers |
-| Check | downloads without checksum, downloads outside `source=()`, `eval`, `sudo` in a build, writes outside `$pkgdir`, setuid bits, enabled services, orphaned or very new packages, look-alike names |
-| Note | unpinned VCS sources, outdated checksum types, commands at the top level, changed maintainer |
-
-The check knows common tricks only. No findings does not mean that a package is
-safe, which is why the review checkbox stays for every package.
-
-The same check is available on the command line:
-
-```sh
-cachyos-pi-scan path/to/package        # directory with a PKGBUILD
-cachyos-pi-scan --json path/to/PKGBUILD
-```
-
-It exits with 0 (nothing or notes), 1 (something to check), 2 (dangerous
-pattern) or 3 (unreadable). The package record and name checks need the AUR and
-the package database, so they are only done in the app.
-
-## Layout
-
-| Path | Contents |
-| --- | --- |
-| `src/alpmdb.*` | read-only libalpm access |
-| `src/catalog.*` | AppStream catalog, merged into the package list |
-| `src/themecatalog.*` | theme discovery, artwork and reloads for QML |
-| `libpi/include/pi/theme.hpp` | Qt-free theme format and inheritance |
-| `themes/` | packaged colour palettes and home banners |
-| `src/iconprovider.*` | `image://pkgicon/<name>` icon lookup |
-| `src/packagemodel.*` | list model and search/category filter |
-| `src/aurclient.*` | AUR RPC search, details and PKGBUILD download |
-| `src/flatpakclient.*` | Flatpak catalogue, installed apps and updates |
-| `src/appimageclient.*`, `src/appimagedesktop.*` | AppImage files: add, list, remove; menu entry rewriting |
-| `src/appimagesource.*` | AppImages from GitHub releases: links, release answers, which file to take |
-| `src/pkgscan.*` | static PKGBUILD and script check |
-| `src/scan/` | the `cachyos-pi-scan` command line tool |
-| `tests/` | unit tests for the check, the AppImage menu entries and `pkglist.yaml` |
-| `src/transaction.*` | plan → confirm → run state machine |
-| `src/helper/` | the pkexec helper |
-| `qml/` | the user interface |
-| `pkglist.yaml` | the curated "CachyOS picks" on the start page |
-| `org.cachyos.cachyos-pi.metainfo.xml` | AppStream metadata for software centres |
-| `THIRD-PARTY.md` | credits and licences of bundled code and the community colour palettes |
-| `screenshots/` | the pictures in this file |
+<div align="center">
+  <strong>AyusOS Linux · Un sistema fácil de usar y fácil de mantener.</strong>
+</div>
