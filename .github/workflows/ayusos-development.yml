@@ -2,7 +2,7 @@ name: AyusOS development (test only)
 
 on:
   push:
-    branches: [ayusos-development]
+    branches: [ayusos-development, ci/ayusos-native-update]
   pull_request:
     branches: [ayusos-development]
   workflow_dispatch:
@@ -51,7 +51,7 @@ jobs:
             -DBUILD_TESTING=ON -DCMAKE_INSTALL_PREFIX:PATH=/usr -DCMAKE_INSTALL_LIBDIR:PATH=lib
 
       - name: Build
-        run: cmake --build build
+        run: cmake --build build --parallel 3
 
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error

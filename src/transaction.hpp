@@ -129,7 +129,7 @@ class Transaction : public QObject {
     void prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup = {});
     /// Run only the previously verified exact ordinary Flatpak user plan.
     /// The helper validates the plan again before actual deployment.
-    void prepareNativeAyusFlatpak(const QStringList& names, const QString& planId);
+    void prepareNativeAyusFlatpak(const QStringList& names, const QString& planId, const QString& scope);
     Q_INVOKABLE void confirm();
     /// Aborts planning/confirmation, or interrupts a cancellable running operation.
     Q_INVOKABLE void cancel();

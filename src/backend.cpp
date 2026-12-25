@@ -258,11 +258,12 @@ QVariantMap Backend::ayusNativeFlatpak() const {
 }
 
 void Backend::launchNativeAyusFlatpak() {
-    // This opens the established graphical Transaction confirmation dialog.
-    // No installation is started before the user accepts there.
+    // Actualizar todo is the sole explicit consent for an ordinary exact plan.
     const auto plan=ayusNativeFlatpak();
     if (plan.isEmpty()) return;
-    m_transaction.prepareNativeAyusFlatpak(plan.value(u"names"_s).toStringList(),plan.value(u"id"_s).toString());
+    m_transaction.prepareNativeAyusFlatpak(plan.value(u"names"_s).toStringList(),plan.value(u"id"_s).toString(),
+        plan.value(u"scope"_s).toString());
+    m_transaction.confirm();
 }
 
 void Backend::openExistingAyusUpdater() {

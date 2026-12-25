@@ -235,7 +235,7 @@ void Transaction::prepareFlatpak(Kind kind, const QStringList& names, const QStr
     m_cleanupArgs = cleanup;
 }
 
-void Transaction::prepareNativeAyusFlatpak(const QStringList& names, const QString& planId) {
+void Transaction::prepareNativeAyusFlatpak(const QStringList& names, const QString& planId, const QString& scope) {
     static const QRegularExpression identity(u"^[a-f0-9]{64}$"_s);
     if (m_state!=Idle || names.isEmpty() || !identity.match(planId).hasMatch()) return;
     m_nativeFlatpak=true;
@@ -243,7 +243,7 @@ void Transaction::prepareNativeAyusFlatpak(const QStringList& names, const QStri
     m_nativeOutput.clear();
     m_nativeOverflow=false;
     m_program=u"/usr/bin/ayusos-flatpak-plan"_s;
-    m_args={u"--apply-user-plan"_s,planId};
+    m_args={scope==u"user"_s ? u"--apply-user-plan"_s : u"--apply-system-plan"_s,planId};
     m_workingDirectory=u"/"_s;
     begin(FlatpakUpdate,names);
 }

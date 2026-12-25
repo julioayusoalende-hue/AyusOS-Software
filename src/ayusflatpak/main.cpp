@@ -213,7 +213,7 @@ std::optional<QJsonObject> preview(FlatpakInstallation* installation, const QStr
     Array updates(flatpak_installation_list_installed_refs_for_update(installation, nullptr, &error.value), &g_ptr_array_unref);
     if (!updates || updates->len > 20000) { diagnose("updates-query",&error); return std::nullopt; }
     Preview state{.installation=installation, .installed=*before, .scope=scope, .approved=approved};
-    if (!approved.isEmpty() && (!flatpak_installation_get_is_user(installation) || updates->len==0)) return std::nullopt;
+    if (!approved.isEmpty() && (updates->len==0 || (scope!=QStringLiteral("user") && scope!=QStringLiteral("system:default")))) return std::nullopt;
     if (updates->len > 0) {
         Object<FlatpakTransaction> tx(flatpak_transaction_new_for_installation(installation, nullptr, &error.value), &g_object_unref);
         if (!tx) { diagnose("transaction-creation",&error); return std::nullopt; }
@@ -280,8 +280,19 @@ int main(int argc, char** argv) {
     if (geteuid()==0) return failure();
     const auto args=app.arguments();
     const bool applying = args.size()==3 && args.at(1)==QStringLiteral("--apply-user-plan") && checksum(args.at(2));
-    if (args.size()!=1 && !applying) return failure();
+    const bool systemApply=args.size()==3 && args.at(1)==QStringLiteral("--apply-system-plan") && checksum(args.at(2));
+    if (args.size()!=1 && !applying && !systemApply) return failure();
     Error error;
+    if (systemApply) {
+        Object<FlatpakInstallation> target(flatpak_installation_new_system(nullptr,&error.value), &g_object_unref);
+        if (!target || flatpak_installation_get_is_user(target.get()) ||
+            string(flatpak_installation_get_id(target.get()))!=QStringLiteral("default")) return failure();
+        const auto applied=preview(target.get(),args.at(2));
+        if (!applied) return failure();
+        return output({{QStringLiteral("protocol"),1},{QStringLiteral("state"),QStringLiteral("applied")},
+                       {QStringLiteral("scope"),QStringLiteral("system:default")},
+                       {QStringLiteral("id"),applied->value(QStringLiteral("id"))}},0);
+    }
     Object<FlatpakInstallation> user(flatpak_installation_new_user(nullptr,&error.value), &g_object_unref);
     if (!user) { diagnose("user-installation",&error); return failure(); }
     if (applying) {

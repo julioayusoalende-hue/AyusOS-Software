@@ -25,49 +25,17 @@ wid=$(timeout 30s xdotool search --sync --onlyvisible --name '^AyusOS Software$'
 xdotool windowmove "$wid" 10 10
 xdotool windowsize "$wid" 1220 800
 
-# Derive input positions from recognized text in every screenshot instead of
-# reusing the positions of a previous screen or depending on one font.
-click_text() {
-    local word=$1 next=$2 image=$3 coords
-    for attempt in $(seq 1 30); do
-        sleep 1
-        magick import -window "$wid" "$out/$image.png"
-        tesseract "$out/$image.png" "$out/$image" -l eng --psm 11 tsv >/dev/null 2>&1
-        if coords=$(python - "$out/$image.tsv" "$word" "$next" <<'PY2'
-import csv,sys
-rows=list(csv.DictReader(open(sys.argv[1]),delimiter="\t"))
-words=[r for r in rows if r.get("text","").strip()]
-word=sys.argv[2].casefold()
-suffix=sys.argv[3].casefold()
-for i,r in enumerate(words):
-    if r["text"].casefold()!=word:
-        continue
-    if suffix:
-        if i+1>=len(words) or words[i+1]["text"].casefold()!=suffix:
-            continue
-        if any(words[i+1][key]!=r[key] for key in ["block_num","par_num","line_num"]):
-            continue
-    # The final confirmation is inside the modal, not the sidebar.
-    if word=="update" and int(r["left"])<300:
-        continue
-    print(int(r["left"])+int(r["width"])//2,int(r["top"])+int(r["height"])//2)
-    break
-else:
-    sys.exit(1)
-PY2
-        ); then
-            read -r x y <<<"$coords"
-            xdotool mousemove --window "$wid" "$x" "$y" click 1
-            return
-        fi
-    done
-    cat "$out/$image.tsv"
-    cat "$out/flatpak-gui.log"
-    return 1
-}
-click_text Preparar "" flatpak-gui-prepare
-click_text Actualizar todo flatpak-gui-ready
-click_text Update "" flatpak-gui-confirm
+# Use the rendered control center in window coordinates, not OCR guesses.
+for attempt in $(seq 1 60); do
+    sleep 1
+    if grep -q 'AYUS_APPLY_CENTER' "$out/flatpak-gui.log"; then break; fi
+done
+magick import -window "$wid" "$out/flatpak-gui-ready.png"
+cat "$out/flatpak-gui.log"
+read -r x y < <(awk '/AYUS_APPLY_CENTER/{x=$(NF-1);y=$NF} END{print x,y}' "$out/flatpak-gui.log")
+[[ $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]] && (( x > 200 && x < 1220 && y > 0 && y < 800 )) || exit 1
+test "$(flatpak --user info --show-commit org.ayusos.PlanApp)" != "$expected"
+xdotool mousemove --window "$wid" "$x" "$y" click 1
 for attempt in $(seq 1 45); do
     sleep 1
     if [[ $(flatpak --user info --show-commit org.ayusos.PlanApp) == "$expected" ]]; then

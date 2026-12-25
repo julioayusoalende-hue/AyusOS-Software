@@ -37,6 +37,12 @@ Item {
         return result
     }
 
+    // Only prepare on this page. Never submit a transaction from a timer.
+    Timer {
+        interval: 300
+        running: root.visible && root.preparationAvailable && !root.preflight.doctor && !root.preflight.error
+        onTriggered: Backend.prepareAyusUpdate()
+    }
     Component.onCompleted: Backend.readAyusUpdateStatus()
 
     PageHeader {
@@ -45,14 +51,28 @@ Item {
             ? qsTr("%n actualización(es) disponible(s)", "", root.available.length)
             : qsTr("Actualizaciones")
         subtitle: qsTr("Sistema, AUR y Flatpak en un solo lugar.")
-        Muted {
-            width: pageHeader.width
-            wrapMode: Text.WordWrap
-            text: qsTr("Vista preliminar: las actualizaciones ordinarias de Flatpak de usuario ya tienen ruta gráfica; las demás conservan AyusOS Update.")
-        }
         Flow {
             width: pageHeader.width
             spacing: 10
+            PillButton {
+                id: applyAll
+                objectName: "ayusApplyUpdates"
+                Accessible.name: text
+                width: Math.max(180, implicitWidth)
+                visible: root.verifiedSafety && root.nativeFlatpakReady
+                enabled: root.preparationAvailable
+                text: qsTr("Actualizar todo")
+                onClicked: Backend.launchNativeAyusFlatpak()
+                // Report layout only, never simulate a click or authorize an operation.
+                Timer {
+                    interval: 500
+                    running: applyAll.visible && applyAll.enabled
+                    onTriggered: {
+                        const point = applyAll.mapToItem(null, applyAll.width/2, applyAll.height/2)
+                        console.debug("AYUS_APPLY_CENTER", Math.round(point.x), Math.round(point.y))
+                    }
+                }
+            }
             PillButton {
                 objectName: "ayusCheckUpdates"
                 width: Math.max(140, implicitWidth)
@@ -60,13 +80,6 @@ Item {
                 text: qsTr("Comprobar")
                 enabled: !root.busy && !root.transactionActive && !Backend.ayusPreparing
                 onClicked: Backend.checkAyusUpdates()
-            }
-            PillButton {
-                objectName: "ayusPrepareUpdates"
-                width: Math.max(205, implicitWidth)
-                text: qsTr("Preparar actualización")
-                enabled: root.preparationAvailable
-                onClicked: Backend.prepareAyusUpdate()
             }
         }
         Column {
@@ -170,14 +183,6 @@ Item {
                 wrapMode: Text.WordWrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
-            }
-            PillButton {
-                objectName: "ayusApplyUpdates"
-                width: Math.max(155, implicitWidth)
-                text: qsTr("Actualizar todo")
-                visible: root.verifiedSafety && root.nativeFlatpakReady
-                enabled: root.preparationAvailable
-                onClicked: Backend.launchNativeAyusFlatpak()
             }
             PillButton {
                 width: Math.max(245, implicitWidth)
