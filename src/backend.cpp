@@ -14,6 +14,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlEngine>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -117,6 +118,35 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         emit ayusPreflightChanged();
     });
 
+    m_ayusNewsDeadline.setSingleShot(true);
+    m_ayusNewsDeadline.setInterval(30000);
+    connect(&m_ayusNewsDeadline,&QTimer::timeout,&m_ayusNewsProcess,&QProcess::kill);
+    connect(&m_ayusNewsProcess,&QProcess::stateChanged,this,[this](QProcess::ProcessState) {
+        emit ayusPreparingChanged();
+    });
+    connect(&m_ayusNewsProcess,&QProcess::finished,this,[this](int code,QProcess::ExitStatus exit) {
+        m_ayusNewsDeadline.stop();
+        const auto result=QJsonDocument::fromJson(m_ayusNewsProcess.readAllStandardOutput()).object();
+        auto news=m_ayusPreflightReport.value(u"arch_news"_s).toMap();
+        if (code==0 && exit==QProcess::NormalExit && result.value(u"protocol"_s).toInt()==1
+            && result.value(u"state"_s).toString()==u"acknowledged"_s
+            && result.value(u"digest"_s).toString()==m_ayusNewsDigest
+            && news.value(u"digest"_s).toString()==m_ayusNewsDigest
+            && m_ayusPreflightInput==m_ayusUpdateStatus) {
+            news.insert(u"state"_s,u"clear"_s);
+            news.insert(u"message"_s,tr("Noticia de Arch confirmada."));
+            m_ayusPreflightReport.insert(u"arch_news"_s,news);
+            emit ayusPreflightChanged();
+        } else {
+            const auto reason=result.value(u"message"_s).toString();
+            emit notice(reason.isEmpty()?tr("No se pudo confirmar la noticia. Compruébala de nuevo."):reason);
+        }
+    });
+    connect(&m_ayusNewsProcess,&QProcess::errorOccurred,this,[this](QProcess::ProcessError) {
+        m_ayusNewsDeadline.stop();
+        emit notice(tr("No se pudo confirmar la noticia."));
+    });
+
     connect(this,&Backend::ayusUpdateStatusChanged,this,&Backend::ayusNativeFlatpakChanged);
     connect(this,&Backend::ayusPreflightChanged,this,&Backend::ayusNativeFlatpakChanged);
     connect(this,&Backend::ayusCheckingChanged,this,&Backend::ayusNativeFlatpakChanged);
@@ -205,6 +235,21 @@ void Backend::prepareAyusUpdate() {
     m_ayusPreflightDeadline.start();
 }
 
+void Backend::acknowledgeAyusNews() {
+    // Called only by the explicit "He leído el aviso" action. The helper
+    // fetches the official news again and binds this approval to its digest.
+    if (ayusPreparing() || ayusChecking() || m_transaction.state()!=Transaction::Idle
+        || m_ayusPreflightInput!=m_ayusUpdateStatus) return;
+    const auto news=m_ayusPreflightReport.value(u"arch_news"_s).toMap();
+    const auto digest=news.value(u"digest"_s).toString();
+    static const QRegularExpression identity(u"^[a-f0-9]{64}$"_s);
+    if (news.value(u"state"_s).toString()!=u"attention"_s || !identity.match(digest).hasMatch()) return;
+    m_ayusNewsDigest=digest;
+    m_ayusNewsProcess.setStandardInputFile(QProcess::nullDevice());
+    m_ayusNewsProcess.setStandardErrorFile(QProcess::nullDevice());
+    m_ayusNewsProcess.start(u"/usr/bin/python3"_s,{u"-I"_s,QString::fromUtf8(AYUSOS_UPDATE_PREFLIGHT_PATH),u"--ack-news"_s,digest});
+    m_ayusNewsDeadline.start();
+}
 QVariantMap Backend::ayusNativeFlatpak() const {
     // Only the ordinary user-scope path has an exact native executor yet.
     if (m_loading || ayusPreparing() || ayusChecking() || m_transaction.state()!=Transaction::Idle

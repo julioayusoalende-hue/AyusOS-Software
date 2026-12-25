@@ -36,6 +36,12 @@ confirmación si corresponde.
 - `ayusupdateflow.hpp` define las fases y reglas de parada; todavía no está
   conectado al ejecutor privilegiado final.
 
+## Evidencia del laboratorio (25 de diciembre de 2026)
+
+- [Ejecución 51773452674](https://github.com/julioayusoalende-hue/AyusOS-Software/actions/runs/51773452674), commit `00d0043bfc8aa9b47231b867fa59e05ff461c68a`: 35/35 pruebas, staging propio, interfaz Xvfb de tres fuentes y aviso, propuesta exacta Pacman contra repositorio firmado sin mutaciones.
+- El laboratorio de Flatpak firmó e instaló una versión de prueba y verificó la actualización nativa de usuario al commit esperado, el rechazo de otro ID y el rechazo de una ampliación de permisos. La prueba gráfica de pulsar los botones no llegó a activar el preparador; se revisará la disposición de controles antes de considerar probado el recorrido completo.
+- El generador de integración se comprobó contra copias de las ramas de publicación: no consulta ni descarga CachyOS Software, requiere un commit propio exacto y verifica dependencias y colisiones. No se aplicó a las ramas de producción; habrá que comprobar también que el fork conserva las traducciones y los ajustes de escritorio existentes.
+
 ## Barrera antes de ejecutar Pacman
 
 El helper upstream `cachyos-pi-helper` ejecuta `pacman -Syu --noconfirm`;
@@ -75,7 +81,7 @@ Implementación que falta y deberá auditarse de forma independiente:
    de Arch y CachyOS antes de la operación. Mantener el comportamiento seguro
    si la noticia cambia o falla su consulta. No aceptar una noticia por título
    parcial: el preparador Arch registra identidad de contenido; la
-   confirmación deberá ser explícita y vinculada a esa identidad.
+   confirmación es explícita y vinculada a esa identidad; el preparador vuelve a consultar el contenido antes de guardar el acuse de usuario, bajo el bloqueo compartido. El futuro ejecutor deberá comprobar de nuevo en el momento oportuno y considerar todos los avisos relevantes no leídos, no sólo el último elemento del RSS.
 5. Conservar hooks de Snapper, protección del último núcleo, comprobaciones
    Doctor, caché y firma. No cortar Pacman mientras la transacción está en
    curso. En cualquier salida, comprobar el estado, conservar el registro y

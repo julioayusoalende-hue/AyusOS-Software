@@ -45,23 +45,29 @@ Item {
             ? qsTr("%n actualización(es) disponible(s)", "", root.available.length)
             : qsTr("Actualizaciones")
         subtitle: qsTr("Sistema, AUR y Flatpak en un solo lugar.")
-        actions: [
-            PillButton {
-                tone: "soft"
-                text: qsTr("Comprobar")
-                enabled: !root.busy && !root.transactionActive && !Backend.ayusPreparing
-                onClicked: Backend.checkAyusUpdates()
-            },
-            PillButton {
-                text: qsTr("Preparar actualización")
-                enabled: root.preparationAvailable
-                onClicked: Backend.prepareAyusUpdate()
-            }
-        ]
         Muted {
             width: pageHeader.width
             wrapMode: Text.WordWrap
             text: qsTr("Vista preliminar: las actualizaciones ordinarias de Flatpak de usuario ya tienen ruta gráfica; las demás conservan AyusOS Update.")
+        }
+        Flow {
+            width: pageHeader.width
+            spacing: 10
+            PillButton {
+                objectName: "ayusCheckUpdates"
+                width: Math.max(140, implicitWidth)
+                tone: "soft"
+                text: qsTr("Comprobar")
+                enabled: !root.busy && !root.transactionActive && !Backend.ayusPreparing
+                onClicked: Backend.checkAyusUpdates()
+            }
+            PillButton {
+                objectName: "ayusPrepareUpdates"
+                width: Math.max(205, implicitWidth)
+                text: qsTr("Preparar actualización")
+                enabled: root.preparationAvailable
+                onClicked: Backend.prepareAyusUpdate()
+            }
         }
         Column {
             width: pageHeader.width
@@ -142,11 +148,20 @@ Item {
                 text: qsTr("Noticia de Arch pendiente: %1").arg(root.preflight.arch_news?.title || "")
                 wrapMode: Text.WordWrap
             }
-            PillButton {
-                text: qsTr("Leer noticia de Arch")
-                tone: "soft"
+            Row {
                 visible: root.preflight.arch_news?.state === "attention"
-                onClicked: Qt.openUrlExternally(root.preflight.arch_news.url)
+                spacing: 8
+                PillButton {
+                    text: qsTr("Leer noticia de Arch")
+                    tone: "soft"
+                    onClicked: Qt.openUrlExternally(root.preflight.arch_news.url)
+                }
+                PillButton {
+                    text: qsTr("He leído el aviso")
+                    tone: "soft"
+                    enabled: !Backend.ayusPreparing && !root.busy && !root.transactionActive
+                    onClicked: Backend.acknowledgeAyusNews()
+                }
             }
             Muted {
                 width: parent.width
@@ -157,12 +172,15 @@ Item {
                 elide: Text.ElideRight
             }
             PillButton {
+                objectName: "ayusApplyUpdates"
+                width: Math.max(155, implicitWidth)
                 text: qsTr("Actualizar todo")
                 visible: root.verifiedSafety && root.nativeFlatpakReady
                 enabled: root.preparationAvailable
                 onClicked: Backend.launchNativeAyusFlatpak()
             }
             PillButton {
+                width: Math.max(245, implicitWidth)
                 text: qsTr("Abrir actualizador existente")
                 visible: root.verifiedSafety && !root.nativeFlatpakReady
                 enabled: root.preparationAvailable

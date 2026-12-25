@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os
 import hashlib
+import fcntl
 import json
 from pathlib import Path
 import subprocess
@@ -9,7 +10,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from preflight import (cache_check, doctor_check, news_check, parse_news, official_url, repository_plan, flatpak_plan,
+from preflight import (cache_check, doctor_check, news_check, parse_news, official_url, repository_plan, flatpak_plan, acknowledge_news,
                        MAX_XML, MIN_CACHE)
 
 TITLE = "A new update"
@@ -172,6 +173,37 @@ class PreflightTest(unittest.TestCase):
         result=flatpak_plan(lambda args,timeout:SimpleNamespace(returncode=0,stdout=json.dumps(report)),lambda:True)
         self.assertEqual(result["state"],"clear")
         self.assertEqual(result["operations"],0)
+
+
+    def test_explicit_news_acknowledgement_is_exact(self):
+        digest=parse_news(FEED)["digest"]
+        result=acknowledge_news(self.path,digest,lambda:FEED)
+        self.assertEqual(result["state"],"acknowledged")
+        self.assertEqual((self.path/"ayus_news_reviewed_v2").read_text().strip(),digest)
+        self.assertEqual((self.path/"ayus_news_reviewed").read_text().strip(),TITLE)
+        self.assertEqual((self.path/"ayus_news_reviewed_v2").stat().st_mode & 0o777,0o600)
+        self.assertEqual(news_check(self.path,lambda:FEED)["state"],"clear")
+
+    def test_acknowledgement_rejects_changed_news(self):
+        digest=parse_news(FEED)["digest"]
+        result=acknowledge_news(self.path,digest,lambda:FEED.replace(b"Instructions",b"New instructions"))
+        self.assertEqual(result["state"],"failed")
+        self.assertFalse((self.path/"ayus_news_reviewed_v2").exists())
+
+    def test_acknowledgement_respects_shared_lock(self):
+        with (self.path/"consulta.lock").open("w") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            result=acknowledge_news(self.path,parse_news(FEED)["digest"],lambda:FEED)
+            self.assertEqual(result["state"],"failed")
+            self.assertFalse((self.path/"ayus_news_reviewed").exists())
+
+    def test_acknowledgement_does_not_replace_links(self):
+        victim=self.path/"original"
+        victim.write_text("unchanged")
+        (self.path/"ayus_news_reviewed").symlink_to(victim)
+        result=acknowledge_news(self.path,parse_news(FEED)["digest"],lambda:FEED)
+        self.assertEqual(result["state"],"failed")
+        self.assertEqual(victim.read_text(),"unchanged")
 
 
 if __name__ == "__main__":

@@ -87,9 +87,11 @@ class Backend : public QObject {
     Q_INVOKABLE void openExistingAyusUpdater();
     Q_INVOKABLE void prepareAyusUpdate();
     Q_INVOKABLE void launchNativeAyusFlatpak();
+    Q_INVOKABLE void acknowledgeAyusNews();
     QVariantMap ayusNativeFlatpak() const;
     QVariantMap ayusPreflight() const { return m_ayusPreflightReport; }
-    bool ayusPreparing() const { return m_ayusPreflightProcess.state() != QProcess::NotRunning; }
+    bool ayusPreparing() const { return m_ayusPreflightProcess.state() != QProcess::NotRunning
+        || m_ayusNewsProcess.state() != QProcess::NotRunning; }
     bool aurEnabled() const { return m_aurEnabled; }
     void setAurEnabled(bool enabled);
     bool paruAvailable() const { return m_paruAvailable; }
@@ -193,6 +195,9 @@ class Backend : public QObject {
     QTimer m_ayusStatusPoll;
     QProcess m_ayusPreflightProcess;
     QTimer m_ayusPreflightDeadline;
+    QProcess m_ayusNewsProcess;
+    QTimer m_ayusNewsDeadline;
+    QString m_ayusNewsDigest;
     QVariantMap m_ayusPreflightReport;
     QVariantMap m_ayusPreflightInput;
     QFileSystemWatcher m_dbWatcher;  ///< notices pacman runs outside of this app

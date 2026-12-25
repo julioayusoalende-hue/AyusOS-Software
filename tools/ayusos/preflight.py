@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Read-only graphical preflight. Never install, repair or acknowledge news."""
+"""Read-only graphical preflight; acknowledge exact news only by explicit command. Never install or repair packages."""
 from __future__ import annotations
 
+import argparse
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import stat
 import subprocess
@@ -135,6 +138,75 @@ def news_check(directory: Path, fetch=fetch_news) -> dict:
     previous = read_reviewed(directory, "ayus_news_reviewed")
     return gate("attention", "Hay una noticia oficial pendiente de confirmar.", **news,
                 legacy_reviewed=previous == news["title"])
+
+
+
+def acknowledge_news(directory: Path, expected_digest: str, fetch=fetch_news) -> dict:
+    """Explicit user acknowledgement only; refuse changed news or active updates.
+
+    No call from background preflight. The digest shown to the user must be
+    exactly the digest returned by a new official feed fetch.
+    """
+    if not isinstance(expected_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_digest):
+        return gate("failed", "Identidad de noticia no válida.")
+    root = lock = None
+    try:
+        # Fetch first so a slow remote never holds the shared updater lock.
+        news = parse_news(fetch())
+        if news["digest"] != expected_digest:
+            return gate("failed", "La noticia ha cambiado. Léela de nuevo.")
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        if os.fstat(root).st_uid != os.getuid():
+            raise ValueError("state owner")
+        lock = os.open("consulta.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW |
+                       os.O_CLOEXEC | os.O_NONBLOCK, 0o600, dir_fd=root)
+        entry = os.fstat(lock)
+        if not stat.S_ISREG(entry.st_mode) or entry.st_uid != os.getuid() or entry.st_nlink != 1:
+            raise ValueError("lock owner")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return gate("failed", "Hay otra comprobación o actualización en curso.")
+
+        def write_private(name, content):
+            # Reject an unexpected destination file type instead of replacing it.
+            try:
+                current = os.stat(name,dir_fd=root,follow_symlinks=False)
+                if (not stat.S_ISREG(current.st_mode) or current.st_uid != os.getuid()
+                        or current.st_nlink!=1):
+                    raise ValueError("invalid review record")
+            except FileNotFoundError:
+                pass
+            temporary = ".ayus-news-" + secrets.token_hex(16)
+            try:
+                fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=root)
+                with os.fdopen(fd,"wb") as stream:
+                    stream.write(content.encode("utf-8"))
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary,name,src_dir_fd=root,dst_dir_fd=root)
+                os.fsync(root)
+            finally:
+                try:
+                    os.unlink(temporary,dir_fd=root)
+                except FileNotFoundError:
+                    pass
+
+        # The user knowingly accepted this exact current headline. Retain the
+        # older record for the still-installed terminal updater as well.
+        # If the second write fails, the new native path still asks again.
+        write_private("ayus_news_reviewed",news["title"]+"\n")
+        write_private("ayus_news_reviewed_v2",news["digest"]+"\n")
+        return gate("acknowledged", "Aviso confirmado por el usuario.", digest=news["digest"])
+    except (OSError,ValueError,UnicodeError,ET.ParseError):
+        return gate("failed", "No se pudo confirmar la noticia. Vuelve a comprobar.")
+    finally:
+        if lock is not None:
+            os.close(lock)
+        if root is not None:
+            os.close(root)
 
 
 def query(args, timeout=120):
@@ -281,9 +353,20 @@ def preflight(directory: Path) -> dict:
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ack-news", metavar="DIGEST")
+    args = parser.parse_args()
     directory = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "arch-update"
+    if args.ack_news:
+        if os.geteuid() == 0:
+            result = gate("failed", "La confirmación debe hacerse como usuario.")
+        else:
+            result = acknowledge_news(directory,args.ack_news)
+        print(json.dumps({"protocol":1,**result},ensure_ascii=False,separators=(",",":")))
+        return 0 if result["state"]=="acknowledged" else 5
     print(json.dumps(preflight(directory), ensure_ascii=False, separators=(",", ":")))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
