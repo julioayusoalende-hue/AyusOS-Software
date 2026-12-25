@@ -47,9 +47,33 @@ print(r["id"])
 PY
 )
 echo 'REAL_SIGNED_PROBE_PREVIEW'
-# Never mark remote notices read in a headless test. Verify the real
-# transaction through Pacman and keep the GUI gate for an attended test.
-pacman -Syu --noconfirm
+# Test consent is scoped to the single locally signed dummy upgrade.
+# Print the live feed for the audit. No user's news record is written.
+runuser -u tester -- /usr/bin/python3 -I /usr/lib/ayusos/software-preflight.py >/tmp/before
+news=$(python - "$token" <<'CHECK'
+import json,sys
+r=json.load(open('/tmp/before'))
+for gate in ('doctor','cache','repository_plan','flatpak_plan'):
+    assert r[gate]['state']=='clear',r[gate]
+assert r['repository_plan']['id']==sys.argv[1]
+assert r['repository_plan']['native_config_attention']==[]
+n=r['arch_news']
+assert n['state'] in ('attention','clear')
+for item in n.get('articles',[n]): print(item['title'],file=sys.stderr)
+print(n['digest'])
+CHECK
+)
+# Exercise an unavailable repository, preserving the signed configuration.
+mv probe.db probe.disabled
+if runuser -u tester -- /usr/bin/ayusos-software-plan; then exit 1; fi
+mv probe.disabled probe.db
+test "$(cat /opt/ayusos-test/value)" = 1
+echo REAL_NETWORK_FAILURE_BLOCKED
+/usr/lib/ayusos/software-commit "$token" "$news" | tee /tmp/applied
+python - "$token" <<'CHECK'
+import sys,json
+assert json.load(open('/tmp/applied')) == {'protocol':1,'id':sys.argv[1],'state':'applied'}
+CHECK
 test "$(cat /opt/ayusos-test/value)" = 2
 pacman -Dk
 if [[ $(findmnt -no FSTYPE --target /) == btrfs ]]; then

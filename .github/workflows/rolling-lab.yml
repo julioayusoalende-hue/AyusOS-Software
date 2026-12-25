@@ -32,9 +32,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=51863535852
-          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 82225937e3639a8ea2a0f46a1a9df56232f93499
-          for i in {1..65}; do
+          id=51866181678
+          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 43529502458dc5f1fef5f4fe3fbc7e27ed5dbc01
+          for i in {1..90}; do
             if gh run download "$id" -n software-stage -D stage; then break; fi
             sleep 10
           done
@@ -49,6 +49,7 @@ jobs:
             -drive if=pflash,format=raw,file=lab/vars.fd -serial stdio -nic user,model=virtio-net-pci \
             -drive file=lab/system.raw,format=raw,if=virtio \
             -drive file=stage/software-stage.tar.gz,format=raw,if=virtio,readonly=on | tee serial.log
+          if grep -F 'error: command failed to execute correctly' serial.log; then exit 1; fi
           grep -F 'ROLLING_PASS ${{ matrix.fs }}' serial.log
       - uses: actions/upload-artifact@v4
         if: always()

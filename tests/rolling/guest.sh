@@ -40,13 +40,15 @@ as_user env QT_QUICK_BACKEND=software xvfb-run -a bash -ec '
   kill "$pid"
 '
 as_user /usr/bin/python3 -I /usr/lib/ayusos/software-postflight.py
+bash /root/lock.sh
 bash /root/probe.sh
 as_user /usr/bin/python3 -I /usr/lib/ayusos/software-preflight.py > /tmp/report
 python - <<'PY'
 import json
 r=json.load(open('/tmp/report'))
 print({k:(v.get('state'),v.get('message')) for k,v in r.items() if isinstance(v,dict)})
-assert r['doctor']['state']=='clear' and r['repository_plan']['state']=='clear'
+assert all(r[k]['state']=='clear' for k in ['doctor','cache','repository_plan','flatpak_plan'])
 PY
 test ! -e /var/lib/pacman/db.lck
+bash /root/system-flatpak.sh
 echo "ROLLING_PASS $fs"
