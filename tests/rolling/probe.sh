@@ -1,9 +1,9 @@
 #!/bin/bash
 # Disposable guest only. Sign two versions with a fresh, guest-only key.
-set -Eeuo pipefail
+set -Eeuox pipefail
 grep -q 'labfs=' /proc/cmdline
 systemd-detect-virt --vm
-test "$(hostname)" = ayus-lab
+test "$(cat /etc/hostname)" = ayus-lab
 mkdir /probe
 cd /probe
 install -d -o tester -g tester /home/tester/probe
