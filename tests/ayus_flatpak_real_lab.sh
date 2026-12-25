@@ -8,7 +8,12 @@ test -x /usr/bin/ayusos-flatpak-plan
 test -d /home/ayus-test
 root=$(mktemp -d /tmp/ayus-flatpak-fixture.XXXXXX)
 chmod 755 "$root"
-trap 'rm -rf -- "$root"' EXIT
+cleanup() {
+    if [[ -f "$root/preflight.original" ]]; then cp -a "$root/preflight.original" /usr/lib/ayusos/software-preflight.py; fi
+    if [[ -n ${server_pid:-} ]]; then kill "$server_pid" 2>/dev/null || true; fi
+    rm -rf -- "$root"
+}
+trap cleanup EXIT
 export GNUPGHOME="$root/gnupg"
 install -d -m700 "$GNUPGHOME"
 gpg --batch --passphrase '' --quick-generate-key 'AyusOS disposable flatpak test' ed25519 sign 0
@@ -24,7 +29,7 @@ testuser() {
       XDG_CONFIG_HOME="$root/user-config" XDG_CACHE_HOME="$root/user-cache" \
       XDG_RUNTIME_DIR="$root/user-runtime" "$@"
 }
-mkdir -p "$root/runtime/usr/share/ayusos-plan" "$root/app/files/bin" "$root/app/export"
+mkdir -p "$root/runtime/files" "$root/runtime/usr/share/ayusos-plan" "$root/app/files/bin" "$root/app/export"
 printf 'fixture\n' > "$root/runtime/usr/share/ayusos-plan/value"
 cat > "$root/runtime/metadata" <<'META'
 [Runtime]
@@ -115,3 +120,30 @@ set -e
 test "$rc" -eq 5
 test "$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)" == "$old"
 printf 'AYUSOS_REAL_FLATPAK_EXACT_APPLY_AND_PERMISSIONS_GUARD_PASS\n'
+
+# GUI integration test with real Flatpak commits and intentionally mocked
+# *other* preflight sources (not an installed AyusOS). This is safe in the
+# disposable runner and proves the real confirmation/Transaction wiring.
+build_app 4 home
+chmod -R a+rX "$root/repo"
+expected=$(ostree --repo="$root/repo" rev-parse app/org.ayusos.PlanApp/x86_64/stable)
+testuser /usr/bin/ayusos-flatpak-plan > "$out/flatpak-gui-native-plan.json"
+cp -a /usr/lib/ayusos/software-preflight.py "$root/preflight.original"
+python - "$out/flatpak-gui-native-plan.json" /usr/lib/ayusos/software-preflight.py <<'PY2'
+import json,sys
+report=json.load(open(sys.argv[1]))
+assert report["state"]=="ready" and not report["needs_attention"],report
+ops=sum(len(s["plan"][3]) for s in report["scopes"])
+assert ops==1,report
+fixture={"protocol":1,"doctor":{"state":"clear"},"cache":{"state":"clear"},
+"arch_news":{"state":"clear"},"repository_plan":{"state":"clear","additions":0,"removals":0},
+"flatpak_plan":{"state":"clear","scopes":report["scopes"],"operations":ops}}
+with open(sys.argv[2],"w") as f:
+    f.write("#!/usr/bin/env python3\nprint("+repr(json.dumps(fixture))+")\n")
+PY2
+mkdir -p "$root/http"
+python -m http.server 18765 --bind 127.0.0.1 --directory "$root/http" >"$out/flatpak-gui-notice.log" 2>&1 &
+server_pid=$!
+install -d -m700 -o ayus-test -g ayus-test "$root/user-state"
+testuser env XDG_STATE_HOME="$root/user-state" CACHYOS_PI_UPDATE_NOTICE_URL=http://127.0.0.1:18765/no-notice   xvfb-run -a -s '-screen 0 1280x900x24' bash tests/ayus_gui_flatpak_apply.sh "$out" "$expected"
+test "$(testuser flatpak --user info --show-commit org.ayusos.PlanApp)" == "$expected"

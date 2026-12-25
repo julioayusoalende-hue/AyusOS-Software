@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
+#include "ayusnativeflatpak.hpp"
 #include "helper/shared.hpp"
 #include "iconprovider.hpp"
 #include "icontheme.hpp"
@@ -37,6 +38,9 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         // a Flatpak operation leaves the pacman databases alone
         if (m_transaction.isFlatpak()) {
             m_flatpak.refresh();
+            // The native helper verifies actual deployed commits. Refresh all
+            // sources afterwards, even after an interrupted or failed operation.
+            if (m_transaction.isNativeAyusFlatpak()) checkAyusUpdates();
         } else if (m_transaction.kind() != Transaction::RateMirrors) {
             // ranking the mirrors changes no package
             reload();
@@ -112,6 +116,14 @@ Backend::Backend(IconProvider* icons, QObject* parent)
         m_ayusPreflightReport = {{u"error"_s, tr("No se pudieron iniciar las comprobaciones.")}};
         emit ayusPreflightChanged();
     });
+
+    connect(this,&Backend::ayusUpdateStatusChanged,this,&Backend::ayusNativeFlatpakChanged);
+    connect(this,&Backend::ayusPreflightChanged,this,&Backend::ayusNativeFlatpakChanged);
+    connect(this,&Backend::ayusCheckingChanged,this,&Backend::ayusNativeFlatpakChanged);
+    connect(this,&Backend::ayusPreparingChanged,this,&Backend::ayusNativeFlatpakChanged);
+    connect(this,&Backend::loadingChanged,this,&Backend::ayusNativeFlatpakChanged);
+    connect(&m_transaction,&Transaction::stateChanged,this,&Backend::ayusNativeFlatpakChanged);
+    connect(&m_updateNotice,&UpdateNotice::changed,this,&Backend::ayusNativeFlatpakChanged);
 
     m_ayusStatusPoll.setInterval(10000);
     connect(&m_ayusStatusPoll, &QTimer::timeout, this, &Backend::readAyusUpdateStatus);
@@ -191,6 +203,21 @@ void Backend::prepareAyusUpdate() {
     m_ayusPreflightProcess.setStandardErrorFile(QProcess::nullDevice());
     m_ayusPreflightProcess.start(u"/usr/bin/python3"_s, {u"-I"_s, QString::fromUtf8(AYUSOS_UPDATE_PREFLIGHT_PATH)});
     m_ayusPreflightDeadline.start();
+}
+
+QVariantMap Backend::ayusNativeFlatpak() const {
+    // Only the ordinary user-scope path has an exact native executor yet.
+    if (m_loading || ayusPreparing() || ayusChecking() || m_transaction.state()!=Transaction::Idle
+        || m_ayusPreflightInput!=m_ayusUpdateStatus || m_updateNotice.checking() || m_updateNotice.failed()) return {};
+    return ayusos::nativeFlatpakSelection(m_ayusUpdateStatus,m_ayusPreflightReport);
+}
+
+void Backend::launchNativeAyusFlatpak() {
+    // This opens the established graphical Transaction confirmation dialog.
+    // No installation is started before the user accepts there.
+    const auto plan=ayusNativeFlatpak();
+    if (plan.isEmpty()) return;
+    m_transaction.prepareNativeAyusFlatpak(plan.value(u"names"_s).toStringList(),plan.value(u"id"_s).toString());
 }
 
 void Backend::openExistingAyusUpdater() {

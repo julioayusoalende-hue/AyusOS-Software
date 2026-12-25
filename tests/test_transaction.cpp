@@ -155,4 +155,21 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.confirm();
     REQUIRE(done.wait());
     CHECK((tx.lastLine().endsWith(u"replace upgrade legacy -- new codec --"_s) || tx.lastLine().endsWith(u"replace upgrade legacy -- codec new --"_s)));
+    tx.dismiss();
+
+    // A native Flatpak proposal opens the same graphical confirmation and
+    // starts no process until accepted. Invalid plan identities cannot open
+    // it at all, and the next ordinary transaction resets the native flag.
+    tx.prepareNativeAyusFlatpak({u"org.example.App"_s},u"wrong"_s);
+    CHECK(tx.state()==Transaction::Idle);
+    tx.prepareNativeAyusFlatpak({u"org.example.App"_s},QString(64,u'a'));
+    CHECK(tx.state()==Transaction::Confirm);
+    CHECK(tx.isNativeAyusFlatpak());
+    CHECK(tx.summary().contains(u"org.example.App"_s));
+    CHECK(!tx.cancellable());
+    tx.cancel();
+    CHECK(tx.state()==Transaction::Idle);
+    tx.prepareFlatpak(Transaction::FlatpakUpdate,{}, {u"update"_s});
+    CHECK(!tx.isNativeAyusFlatpak());
+    tx.cancel();
 }

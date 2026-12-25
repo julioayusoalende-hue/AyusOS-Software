@@ -261,7 +261,8 @@ int main(int argc, char** argv) {
         const auto applied=preview(user.get(),args.at(2));
         if (!applied) return failure();
         return output({{QStringLiteral("protocol"),1},{QStringLiteral("state"),QStringLiteral("applied")},
-                       {QStringLiteral("scope"),*applied}},0);
+                       {QStringLiteral("scope"),QStringLiteral("user")},
+                       {QStringLiteral("id"),applied->value(QStringLiteral("id"))}},0);
     }
     Array system(flatpak_get_system_installations(nullptr,&error.value),&g_ptr_array_unref);
     if (!system) return failure();

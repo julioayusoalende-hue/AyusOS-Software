@@ -202,7 +202,8 @@ def repository_plan(run=query) -> dict:
             raise ValueError("unreported special changes")
         return gate("attention" if report["needs_attention"] else "clear",
                     "Propuesta completa de paquetes del sistema.",
-                    id=identity, plan=plan, additions=len(plan[3]), removals=len(plan[4]))
+                    id=identity, plan=plan, additions=len(plan[3]), removals=len(plan[4]),
+                    native_config_attention=report.get("native_config_attention", []))
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError, TypeError):
         return gate("failed", "No se pudo preparar una propuesta completa de los paquetes del sistema.")
 

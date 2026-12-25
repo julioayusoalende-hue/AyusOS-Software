@@ -115,7 +115,8 @@ class Transaction : public QObject {
     /// A flatpak operation; it runs as the user and Flatpak asks for permission itself.
     bool isFlatpak() const;
     /// Only work done as the user can be stopped; pacman is never interrupted.
-    bool cancellable() const { return m_state == Running && (m_kind == AurInstall || isFlatpak()); }
+    bool cancellable() const { return m_state == Running && !m_nativeFlatpak && (m_kind == AurInstall || isFlatpak()); }
+    bool isNativeAyusFlatpak() const { return m_nativeFlatpak; }
 
     /// Starts a new operation and computes what it would do. Ignored while one is active.
     void prepare(Kind kind, const QStringList& targets, const QList<Addon>& companions = {});
@@ -126,6 +127,9 @@ class Transaction : public QObject {
     /// Runs `flatpak` with `arguments`; `names` is what the dialog calls the operation.
     /// `cleanup` is a second run that follows a successful first one and may fail.
     void prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup = {});
+    /// Run only the previously verified exact ordinary Flatpak user plan.
+    /// The helper validates the plan again before actual deployment.
+    void prepareNativeAyusFlatpak(const QStringList& names, const QString& planId);
     Q_INVOKABLE void confirm();
     /// Aborts planning/confirmation, or interrupts a cancellable running operation.
     Q_INVOKABLE void cancel();
@@ -177,6 +181,10 @@ class Transaction : public QObject {
     QStringDecoder m_decoder{QStringDecoder::Utf8};
     QString m_partial;  ///< the line being written, before its '\n'
     QString m_lastLine;
+    bool m_nativeFlatpak = false;
+    bool m_nativeOverflow = false;
+    QString m_nativeId;
+    QByteArray m_nativeOutput;
     bool m_helperStarted = false;  ///< pkexec let the helper through: a 126 or 127 is then not a refusal
     QString m_failureReason;
     bool m_success                = false;

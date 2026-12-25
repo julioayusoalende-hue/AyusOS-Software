@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ayusplan.hpp"
+#include "ayusconfigcontract.hpp"
 #include "pi/pacman_conf.hpp"
 
 #include <QCoreApplication>
@@ -78,7 +79,10 @@ int main(int argc, char** argv) {
     const auto localBefore = run(pacman, {QStringLiteral("-Q")}, env, 20000);
     if (!good(configBefore) || !good(localBefore) || localBefore.output.trimmed().isEmpty())
         return fail(QStringLiteral("cannot-read-system"));
-    auto config = pi::pacman_conf::parse(configBefore.output.toStdString());
+    const auto configText=configBefore.output.toStdString();
+    const auto contract=ayusos::inspectResolvedConfig(configText);
+    if (!contract) return fail(QStringLiteral("unsupported-resolved-config"));
+    auto config = pi::pacman_conf::parse(configText);
     auto actualDb = QString::fromStdString(config.db_path);
     if (config.root_dir != "/" || !QDir::isAbsolutePath(actualDb) || locked(actualDb))
         return fail(QStringLiteral("system-unavailable"));
@@ -110,7 +114,10 @@ int main(int argc, char** argv) {
     if (locked(actualDb) || !same(localBefore,localAfter) || !same(configBefore,configAfter))
         return fail(QStringLiteral("system-changed"));
 
-    const auto result = ayusos::exactPlan(*plan, ayusos::sha256(configBefore.output), ayusos::sha256(localBefore.output));
+    auto result = ayusos::exactPlan(*plan, ayusos::sha256(configBefore.output), ayusos::sha256(localBefore.output));
     if (!result) return fail(QStringLiteral("incomplete-package-identity"));
+    QJsonArray configAttention;
+    for (const auto& reason:contract->manualReasons) configAttention.append(QString::fromStdString(reason));
+    result->insert(QStringLiteral("native_config_attention"),configAttention);
     return emitResult(*result, 0);
 }

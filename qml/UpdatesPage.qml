@@ -11,6 +11,7 @@ Item {
     readonly property bool confirmed: report.state === "ready"
     readonly property bool busy: Backend.ayusChecking || report.state === "busy"
     readonly property var preflight: Backend.ayusPreflight
+    readonly property bool nativeFlatpakReady: (Backend.ayusNativeFlatpak.count || 0) > 0
     readonly property bool preparationAvailable: root.confirmed && !root.busy &&
         !Backend.loading && !Backend.ayusPreparing && !root.transactionActive && root.available.length > 0
     readonly property bool verifiedSafety: preflight.doctor?.state === "clear"
@@ -60,7 +61,7 @@ Item {
         Muted {
             width: pageHeader.width
             wrapMode: Text.WordWrap
-            text: qsTr("Vista preliminar: la instalación todavía utiliza AyusOS Update.")
+            text: qsTr("Vista preliminar: las actualizaciones ordinarias de Flatpak de usuario ya tienen ruta gráfica; las demás conservan AyusOS Update.")
         }
         Column {
             width: pageHeader.width
@@ -156,8 +157,14 @@ Item {
                 elide: Text.ElideRight
             }
             PillButton {
+                text: qsTr("Actualizar todo")
+                visible: root.verifiedSafety && root.nativeFlatpakReady
+                enabled: root.preparationAvailable
+                onClicked: Backend.launchNativeAyusFlatpak()
+            }
+            PillButton {
                 text: qsTr("Abrir actualizador existente")
-                visible: root.verifiedSafety
+                visible: root.verifiedSafety && !root.nativeFlatpakReady
                 enabled: root.preparationAvailable
                 onClicked: Backend.openExistingAyusUpdater()
             }

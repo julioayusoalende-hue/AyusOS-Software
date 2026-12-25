@@ -8,6 +8,9 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QWindow>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -82,7 +85,7 @@ QString Transaction::title() const {
                          : tr("Remove %1").arg(target);
     case FlatpakRemove: return tr("Remove %1").arg(target);
     case Upgrade: return tr("Update the system");
-    case FlatpakUpdate: return tr("Update Flatpak apps");
+    case FlatpakUpdate: return m_nativeFlatpak ? tr("Actualizar aplicaciones Flatpak") : tr("Update Flatpak apps");
     case FlatpakSetup: return tr("Add Flathub");
     case RateMirrors: return tr("Rank the mirrors");
     default:
@@ -97,7 +100,13 @@ QString Transaction::summary() const {
         return tr("Flatpak will download the app and the runtime it needs, and install them for all users. It asks for permission itself if that is required.");
     case FlatpakRemove:
         return tr("The app will be removed, and with it the runtimes that no other app needs. Its data in your home directory is kept.");
-    case FlatpakUpdate: return tr("Every installed Flatpak app and runtime will be updated.");
+    case FlatpakUpdate:
+        if (m_nativeFlatpak) {
+            return tr("Se actualizarán %n aplicación(es) o runtime(s) de tu usuario.", "", static_cast<int>(m_targets.size()))
+                + u"\n"_s + m_targets.mid(0,20).join(u", "_s)
+                + (m_targets.size()>20 ? u"…"_s : QString());
+        }
+        return tr("Every installed Flatpak app and runtime will be updated.");
     case FlatpakSetup: return tr("Flathub will be added as an app source for all users.");
     case Upgrade: return tr("The package databases will be refreshed and every available update installed.");
     case RateMirrors:
@@ -187,6 +196,7 @@ void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Add
     if (m_state != Idle || !std::ranges::contains(HELPER_KINDS, kind)) {
         return;
     }
+    m_nativeFlatpak = false;
     m_program = u"pkexec"_s;
     m_args    = {helperPath(), helperVerb(kind)};
     m_workingDirectory = u"/"_s;
@@ -203,6 +213,7 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
     // come from the AUR, instead of downloading and building a recipe nobody looked at.
     // Its install steps go through our helper, under one polkit action that remembers
     // the authentication, so the password is asked for once and not once per step.
+    m_nativeFlatpak = false;
     m_program = u"paru"_s;
     m_args    = QStringList{u"-B"_s, u"-i"_s, u"--noconfirm"_s, u"--nosudoloop"_s, u"--sudo"_s, u"pkexec"_s,
                    u"--sudoflags"_s, helperPath(), u"--mode=pkgbuilds"_s,
@@ -216,11 +227,25 @@ void Transaction::prepareFlatpak(Kind kind, const QStringList& names, const QStr
     if (m_state != Idle || !std::ranges::contains(FLATPAK_KINDS, kind) || arguments.isEmpty()) {
         return;
     }
+    m_nativeFlatpak = false;
     m_program          = u"flatpak"_s;
     m_args             = arguments;
     m_workingDirectory = u"/"_s;
     begin(kind, names);
     m_cleanupArgs = cleanup;
+}
+
+void Transaction::prepareNativeAyusFlatpak(const QStringList& names, const QString& planId) {
+    static const QRegularExpression identity(u"^[a-f0-9]{64}$"_s);
+    if (m_state!=Idle || names.isEmpty() || !identity.match(planId).hasMatch()) return;
+    m_nativeFlatpak=true;
+    m_nativeId=planId;
+    m_nativeOutput.clear();
+    m_nativeOverflow=false;
+    m_program=u"/usr/bin/ayusos-flatpak-plan"_s;
+    m_args={u"--apply-user-plan"_s,planId};
+    m_workingDirectory=u"/"_s;
+    begin(FlatpakUpdate,names);
 }
 
 void Transaction::begin(Kind kind, const QStringList& targets) {
@@ -379,7 +404,7 @@ void Transaction::replan() {
 void Transaction::launch(const QString& program, const QStringList& args, const QString& workingDirectory) {
     auto* process = new QProcess(this);
     m_process     = process;
-    process->setProcessChannelMode(QProcess::MergedChannels);
+    process->setProcessChannelMode(m_nativeFlatpak ? QProcess::SeparateChannels : QProcess::MergedChannels);
     // script that asks reads the end of input, not a pipe that stays open
     process->setStandardInputFile(QProcess::nullDevice());
     process->setWorkingDirectory(workingDirectory);
@@ -387,13 +412,38 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
     process->setChildProcessModifier([] { ::setpgid(0, 0); });
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
         if (process == m_process && m_state == Running) {
-            appendLog(m_decoder(process->readAllStandardOutput()));
+            if (m_nativeFlatpak) {
+                const auto data=process->readAllStandardOutput();
+                if (m_nativeOutput.size()+data.size()>32768) m_nativeOverflow=true;
+                else if (!m_nativeOverflow) m_nativeOutput+=data;
+            } else {
+                appendLog(m_decoder(process->readAllStandardOutput()));
+            }
+        }
+    });
+    connect(process,&QProcess::readyReadStandardError,this,[this,process] {
+        if (m_nativeFlatpak && process==m_process && m_state==Running) {
+            const auto data=process->readAllStandardError();
+            if (!data.isEmpty()) appendLog(QString::fromUtf8(data.left(8192)));
         }
     });
     connect(process, &QProcess::finished, this, [this, process](int exitCode, QProcess::ExitStatus status) {
         process->deleteLater();
         m_process = nullptr;
-        appendLog(m_decoder(process->readAllStandardOutput()));
+        if (m_nativeFlatpak) {
+            const auto data=process->readAllStandardOutput();
+            if (m_nativeOutput.size()+data.size()>32768) m_nativeOverflow=true;
+            else if (!m_nativeOverflow) m_nativeOutput+=data;
+            const auto result=QJsonDocument::fromJson(m_nativeOutput).object();
+            const bool confirmed=!m_nativeOverflow && result.value(u"protocol"_s).toInt()==1
+                && result.value(u"state"_s).toString()==u"applied"_s
+                && result.value(u"id"_s).toString()==m_nativeId;
+            if (!confirmed) exitCode=5;
+            if (exitCode==0 && status==QProcess::NormalExit) appendLog(tr("Actualización Flatpak comprobada.")+u'\n');
+            else appendLog(tr("No se pudo confirmar la actualización. Se comprobará el estado de nuevo.")+u'\n');
+        } else {
+            appendLog(m_decoder(process->readAllStandardOutput()));
+        }
         onRunFinished(exitCode, status);
     });
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
@@ -418,7 +468,8 @@ void Transaction::confirm() {
         return;
     }
     setState(Running);
-    appendLog(u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
+    if (m_nativeFlatpak) appendLog(tr("Actualizando las aplicaciones Flatpak propuestas…")+u'\n');
+    else appendLog(u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
     launch(m_program, m_args, m_workingDirectory);
 }
 
