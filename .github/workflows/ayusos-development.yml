@@ -63,6 +63,16 @@ jobs:
           grep -Fx 'depend|qt6-svg' stage.runtime.tsv
           ! grep -Fx 'depend|gcc-libs' stage.runtime.tsv
 
+      - name: Preserve isolated staging tree
+        run: |
+          tar -C stage -czf /tmp/software-stage.tar.gz usr
+          cd /tmp
+          sha256sum software-stage.tar.gz > software-stage.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: software-stage
+          path: /tmp/software-stage.*
+
       - name: Smoke test native graphical updates (disposable user)
         shell: bash
         run: |

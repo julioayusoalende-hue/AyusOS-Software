@@ -14,10 +14,11 @@ grep -Eq '^CMAKE_INSTALL_LIBDIR:(PATH|STRING|UNINITIALIZED)=lib$' "$build/CMakeC
 umask 022
 mkdir -p -- "$out"
 DESTDIR="$out" cmake --install "$build"
-for program in usr/bin/cachyos-pi usr/bin/cachyos-pi-scan usr/bin/ayusos-software-plan usr/bin/ayusos-flatpak-plan usr/lib/cachyos-pi/cachyos-pi-helper usr/lib/ayusos/software-update-status.py usr/lib/ayusos/software-preflight.py usr/lib/ayusos/software-postflight.py; do
+for program in usr/lib/ayusos/software-execute.py usr/lib/ayusos/software-commit usr/bin/cachyos-pi usr/bin/cachyos-pi-scan usr/bin/ayusos-software-plan usr/bin/ayusos-flatpak-plan usr/lib/cachyos-pi/cachyos-pi-helper usr/lib/ayusos/software-update-status.py usr/lib/ayusos/software-preflight.py usr/lib/ayusos/software-postflight.py; do
     test -f "$out/$program" && test -x "$out/$program"
 done
 test -f "$out/usr/share/polkit-1/actions/org.cachyos.cachyos-pi.policy"
+test -f "$out/usr/share/polkit-1/actions/org.ayusos.software.policy"
 test -f "$out/usr/share/metainfo/org.cachyos.cachyos-pi.metainfo.xml"
 test -f "$out/usr/share/licenses/ayusos-software/LICENSE"
 test -f "$out/usr/share/licenses/ayusos-software/THIRD-PARTY.md"

@@ -419,6 +419,7 @@ ApplicationWindow {
     Component {
         id: updatesPage
         UpdatesPage {
+            onReviewAur: root.show("aur")
             onOpenPackage: name => root.openPackage(name)
         }
     }

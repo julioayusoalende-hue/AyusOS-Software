@@ -32,6 +32,7 @@ for attempt in $(seq 1 60); do
 done
 magick import -window "$wid" "$out/flatpak-gui-ready.png"
 cat "$out/flatpak-gui.log"
+tesseract "$out/flatpak-gui-ready.png" stdout || true
 read -r x y < <(awk '/AYUS_APPLY_CENTER/{x=$(NF-1);y=$NF} END{print x,y}' "$out/flatpak-gui.log")
 [[ $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]] && (( x > 200 && x < 1220 && y > 0 && y < 800 )) || exit 1
 test "$(flatpak --user info --show-commit org.ayusos.PlanApp)" != "$expected"
@@ -45,4 +46,5 @@ for attempt in $(seq 1 45); do
     fi
 done
 cat "$out/flatpak-gui.log"
+tesseract "$out/flatpak-gui-ready.png" stdout || true
 exit 1

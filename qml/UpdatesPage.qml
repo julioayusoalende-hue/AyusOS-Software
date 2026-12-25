@@ -6,6 +6,7 @@ import CachyOS.PackageInstaller
 Item {
     id: root
     signal openPackage(string name)
+    signal reviewAur()
 
     readonly property var report: Backend.ayusUpdateStatus
     readonly property bool confirmed: report.state === "ready"
@@ -44,6 +45,12 @@ Item {
         onTriggered: Backend.prepareAyusUpdate()
     }
     Component.onCompleted: Backend.readAyusUpdateStatus()
+    Timer {
+        interval: 4000
+        running: root.visible
+        onTriggered: console.warn("AYUS_READY", root.confirmed, root.available.length, Backend.loading,
+            root.verifiedSafety, root.nativeFlatpakReady, Backend.updateNotice.failed, Backend.ayusPreparing)
+    }
 
     PageHeader {
         id: pageHeader
@@ -69,7 +76,7 @@ Item {
                     running: applyAll.visible && applyAll.enabled
                     onTriggered: {
                         const point = applyAll.mapToItem(null, applyAll.width/2, applyAll.height/2)
-                        console.debug("AYUS_APPLY_CENTER", Math.round(point.x), Math.round(point.y))
+                        console.warn("AYUS_APPLY_CENTER", Math.round(point.x), Math.round(point.y))
                     }
                 }
             }
@@ -170,7 +177,7 @@ Item {
                     onClicked: Qt.openUrlExternally(root.preflight.arch_news.url)
                 }
                 PillButton {
-                    text: qsTr("He leído el aviso")
+                    text: qsTr("He revisado los avisos")
                     tone: "soft"
                     enabled: !Backend.ayusPreparing && !root.busy && !root.transactionActive
                     onClicked: Backend.acknowledgeAyusNews()
@@ -183,6 +190,19 @@ Item {
                 wrapMode: Text.WordWrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
+            }
+            Muted {
+                visible: root.nativeFlatpakReady
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: (Backend.ayusNativeFlatpak.names || []).join(", ")
+                maximumLineCount: 3
+                elide: Text.ElideRight
+            }
+            PillButton {
+                text: qsTr("Revisar recetas de AUR")
+                visible: (root.report.groups?.aur || []).length > 0
+                onClicked: root.reviewAur()
             }
             PillButton {
                 width: Math.max(245, implicitWidth)

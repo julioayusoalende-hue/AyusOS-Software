@@ -3,7 +3,7 @@
 # Disposable GitHub Arch container only. Validate the actual read-only plan
 # exporter against a locally signed repository, not a mock of libalpm.
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && $(id -u) == 0 ]]
+[[ ( ${GITHUB_ACTIONS:-} == true || ( ${AYUS_DISPOSABLE_LAB:-} == yes && -e /.dockerenv ) ) && $(id -u) == 0 ]]
 out=$(realpath -- "${1:?Indica dónde guardar resultados de prueba}")
 test -x /usr/bin/ayusos-software-plan
 test -d /home/ayus-test
@@ -95,3 +95,58 @@ grep -Fxq 'ayus-plan-lab' "$lock"
 rm -f -- "$lock"
 owned_lock=false
 printf 'AYUSOS_REAL_SIGNED_REPO_PLAN_NO_MUTATIONS_PASS\n'
+
+# The production engine runs as root in a disposable container. Only the two
+# external network/Doctor probes are fixtures; no test switch in the helper.
+helper=/usr/lib/ayusos/software-commit
+doctor=/usr/lib/ayusos-control-center/doctor.py
+news=/usr/lib/ayusos/software-preflight.py
+[[ ! -e "$doctor" && ! -L "$doctor" && -x "$helper" ]]
+cp -a "$news" "$root/news"
+restore_lab() {
+    cp -a "$root/news" "$news"
+    unlink "$doctor"
+    cleanup
+}
+trap restore_lab EXIT
+mkdir -p "$(dirname "$doctor")"
+printf '#!/bin/sh\ntest "$1" = check && echo checked\n' >"$doctor"
+chmod 755 "$doctor"
+printf 'import sys\nassert sys.argv[1:] == ["--verify-news", "a"*64]\nprint("verified")\n' >"$news"
+id=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$out/repo-plan.json")
+digest=$(printf 'a%.0s' {1..64})
+reject() {
+    local rc=0
+    "$helper" "$1" "$digest" || rc=$?
+    test "$rc" = 5
+    test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 1.0
+}
+reject "$digest"
+( set -o noclobber; printf 'another-owner\n' > "$lock" )
+owned_lock=true
+reject "$id"
+grep -Fxq another-owner "$lock"
+unlink "$lock"
+owned_lock=false
+sed -i '/^Architecture/a NoExtract = usr/share/ayus-plan-test-fixture/value' /etc/pacman.conf
+reject "$id"
+sed -i '/^NoExtract/d' /etc/pacman.conf
+mkdir -p /etc/pacman.d/hooks
+hook=/etc/pacman.d/hooks/ayus-fixture.hook
+test ! -e "$hook"
+cat >"$hook" <<HOOK
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = ayus-plan-test-fixture
+[Action]
+Description = Verify ALPM lock
+When = PreTransaction
+Exec = /usr/bin/test -f /var/lib/pacman/db.lck
+AbortOnFail
+HOOK
+"$helper" "$id" "$digest" | tee "$out/repo-applied.json"
+unlink "$hook"
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 2.0
+test ! -e "$lock"
+printf 'AYUSOS_SIGNED_COMMIT_AND_LOCK_PASS\n'

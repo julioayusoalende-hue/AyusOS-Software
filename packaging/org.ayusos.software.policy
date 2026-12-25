@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>AyusOS</vendor>
+  <action id="org.ayusos.software.upgrade">
+    <description>Install the reviewed system upgrade</description>
+    <description xml:lang="es">Instalar la actualización revisada del sistema</description>
+    <message>Authentication is required to install the reviewed system upgrade</message>
+    <message xml:lang="es">Confirma tu identidad para actualizar el sistema con AyusOS Software</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/ayusos/software-commit</annotate>
+  </action>
+</policyconfig>

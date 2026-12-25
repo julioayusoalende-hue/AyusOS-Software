@@ -84,9 +84,19 @@ def parse_news(data: bytes) -> dict:
     channel = root.find("channel")
     if channel is None or channel.findtext("title", "").strip() != "Arch Linux: Recent news updates":
         raise ValueError("unexpected feed identity")
-    item = channel.find("item")
-    if item is None:
-        raise ValueError("no news items")
+    articles = [parse_article(item) for item in channel.findall("item")]
+    if not 1 <= len(articles) <= 100:
+        raise ValueError("invalid news item count")
+    if len(articles) == 1:
+        return articles[0]
+    digest = hashlib.sha256(json.dumps([a["digest"] for a in articles],
+                                       separators=(",", ":")).encode()).hexdigest()
+    return {"title": f"{len(articles)} avisos de Arch", "url": "https://archlinux.org/news/",
+            "published": articles[0]["published"], "digest": digest,
+            "articles": articles}
+
+
+def parse_article(item) -> dict:
     title = item.findtext("title", "").strip()
     url = item.findtext("link", "").strip()
     published = item.findtext("pubDate", "").strip()
@@ -355,7 +365,18 @@ def preflight(directory: Path) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ack-news", metavar="DIGEST")
+    parser.add_argument("--verify-news", metavar="DIGEST")
     args = parser.parse_args()
+    if args.verify_news is not None:
+        if args.ack_news is not None or not re.fullmatch("[0-9a-f]{64}", args.verify_news):
+            return 5
+        try:
+            if parse_news(fetch_news())["digest"] != args.verify_news:
+                return 5
+        except (OSError, ValueError, UnicodeError, ET.ParseError):
+            return 5
+        print("verified")
+        return 0
     directory = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "arch-update"
     if args.ack_news:
         if os.geteuid() == 0:

@@ -144,6 +144,7 @@ class Handle final {
     [[nodiscard]] auto plan(Operation op, std::span<const std::string> targets, std::span<const std::string> addons = {}) noexcept -> PlanResult;
 
  private:
+    friend struct LockedUpgrade;
     using Raw = std::unique_ptr<alpm_handle_t, decltype(&alpm_release)>;
     Handle(Raw raw, std::vector<std::string> held) noexcept : m_raw(std::move(raw)), m_held(std::move(held)) { }
 

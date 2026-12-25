@@ -85,7 +85,7 @@ QString Transaction::title() const {
                          : tr("Remove %1").arg(target);
     case FlatpakRemove: return tr("Remove %1").arg(target);
     case Upgrade: return tr("Update the system");
-    case FlatpakUpdate: return m_nativeFlatpak ? tr("Actualizar aplicaciones Flatpak") : tr("Update Flatpak apps");
+    case FlatpakUpdate: return m_nativeFlatpak ? tr("Actualizar todo") : tr("Update Flatpak apps");
     case FlatpakSetup: return tr("Add Flathub");
     case RateMirrors: return tr("Rank the mirrors");
     default:
@@ -102,7 +102,7 @@ QString Transaction::summary() const {
         return tr("The app will be removed, and with it the runtimes that no other app needs. Its data in your home directory is kept.");
     case FlatpakUpdate:
         if (m_nativeFlatpak) {
-            return tr("Se actualizarán %n aplicación(es) o runtime(s) de tu usuario.", "", static_cast<int>(m_targets.size()))
+            return tr("Se actualizarán %n componente(s).", "", static_cast<int>(m_targets.size()))
                 + u"\n"_s + m_targets.mid(0,20).join(u", "_s)
                 + (m_targets.size()>20 ? u"…"_s : QString());
         }
@@ -235,15 +235,16 @@ void Transaction::prepareFlatpak(Kind kind, const QStringList& names, const QStr
     m_cleanupArgs = cleanup;
 }
 
-void Transaction::prepareNativeAyusFlatpak(const QStringList& names, const QString& planId, const QString& scope) {
+void Transaction::prepareNativeAyusFlatpak(const QStringList& names, const QString& planId, const QStringList& tokens) {
     static const QRegularExpression identity(u"^[a-f0-9]{64}$"_s);
     if (m_state!=Idle || names.isEmpty() || !identity.match(planId).hasMatch()) return;
     m_nativeFlatpak=true;
     m_nativeId=planId;
     m_nativeOutput.clear();
     m_nativeOverflow=false;
-    m_program=u"/usr/bin/ayusos-flatpak-plan"_s;
-    m_args={scope==u"user"_s ? u"--apply-user-plan"_s : u"--apply-system-plan"_s,planId};
+    m_program=u"/usr/bin/python3"_s;
+    m_args={u"-I"_s,u"/usr/lib/ayusos/software-execute.py"_s};
+    m_args.append(tokens);
     m_workingDirectory=u"/"_s;
     begin(FlatpakUpdate,names);
 }
@@ -439,7 +440,7 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
                 && result.value(u"state"_s).toString()==u"applied"_s
                 && result.value(u"id"_s).toString()==m_nativeId;
             if (!confirmed) exitCode=5;
-            if (exitCode==0 && status==QProcess::NormalExit) appendLog(tr("Actualización Flatpak comprobada.")+u'\n');
+            if (exitCode==0 && status==QProcess::NormalExit) appendLog(tr("Actualización comprobada.")+u'\n');
             else appendLog(tr("No se pudo confirmar la actualización. Se comprobará el estado de nuevo.")+u'\n');
         } else {
             appendLog(m_decoder(process->readAllStandardOutput()));
@@ -468,7 +469,7 @@ void Transaction::confirm() {
         return;
     }
     setState(Running);
-    if (m_nativeFlatpak) appendLog(tr("Actualizando las aplicaciones Flatpak propuestas…")+u'\n');
+    if (m_nativeFlatpak) appendLog(tr("Actualizando los componentes revisados…")+u'\n');
     else appendLog(u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
     launch(m_program, m_args, m_workingDirectory);
 }

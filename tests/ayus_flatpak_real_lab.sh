@@ -150,6 +150,7 @@ with open(sys.argv[2],"w") as f:
     f.write("#!/usr/bin/env python3\nprint("+repr(json.dumps(fixture))+")\n")
 PY2
 mkdir -p "$root/http"
+printf "No notice found" > "$root/http/no-notice"
 python -m http.server 18765 --bind 127.0.0.1 --directory "$root/http" >"$out/flatpak-gui-notice.log" 2>&1 &
 server_pid=$!
 install -d -m700 -o ayus-test -g ayus-test "$root/user-state"

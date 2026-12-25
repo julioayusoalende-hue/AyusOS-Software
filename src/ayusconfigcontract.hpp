@@ -48,7 +48,7 @@ inline std::optional<ConfigContract> inspectResolvedConfig(std::string_view text
         "AssumeInstalled"sv,"ParallelDownloads"sv,"DownloadUser"sv,"SigLevel"sv,
         "LocalFileSigLevel"sv,"RemoteFileSigLevel"sv,"CleanMethod"sv,"XferCommand"sv};
     constexpr std::array flags{"CheckSpace"sv,"UseSyslog"sv,"Color"sv,"ILoveCandy"sv,"VerbosePkgLists"sv,
-        "DisableDownloadTimeout"sv,"DisableSandbox"sv,"DisableSandboxFilesystem"sv,"DisableSandboxNetwork"sv,
+        "DisableDownloadTimeout"sv,"DisableSandbox"sv,"DisableSandboxFilesystem"sv,"DisableSandboxSyscalls"sv,"DisableSandboxNetwork"sv,
         "TotalDownload"sv,"NoProgressBar"sv};
     constexpr std::array repoFields{"Server"sv,"CacheServer"sv,"Usage"sv,"SigLevel"sv};
 

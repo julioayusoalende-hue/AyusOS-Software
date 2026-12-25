@@ -21,6 +21,13 @@ FEED = b"""<?xml version="1.0" encoding="utf-8"?>
 
 
 class PreflightTest(unittest.TestCase):
+    def test_older_notice_changes_identity(self):
+        item = FEED[FEED.index(b"<item>"):FEED.index(b"</item>")+7]
+        combined = FEED.replace(b"</channel>", item.replace(b"Instructions", b"Older") + b"</channel>")
+        result = parse_news(combined)
+        self.assertEqual(len(result["articles"]),2)
+        self.assertNotEqual(result["digest"],parse_news(combined.replace(b"Older",b"Edited"))["digest"])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name)

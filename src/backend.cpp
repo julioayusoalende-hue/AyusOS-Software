@@ -251,9 +251,9 @@ void Backend::acknowledgeAyusNews() {
     m_ayusNewsDeadline.start();
 }
 QVariantMap Backend::ayusNativeFlatpak() const {
-    // Only the ordinary user-scope path has an exact native executor yet.
+    // A changed report or an unverified notice invalidates ordinary consent.
     if (m_loading || ayusPreparing() || ayusChecking() || m_transaction.state()!=Transaction::Idle
-        || m_ayusPreflightInput!=m_ayusUpdateStatus || m_updateNotice.checking() || m_updateNotice.failed()) return {};
+        || m_ayusPreflightInput!=m_ayusUpdateStatus || m_updateNotice.checking() || m_updateNotice.failed() || !m_updateNotice.text().isEmpty()) return {};
     return ayusos::nativeFlatpakSelection(m_ayusUpdateStatus,m_ayusPreflightReport);
 }
 
@@ -262,7 +262,7 @@ void Backend::launchNativeAyusFlatpak() {
     const auto plan=ayusNativeFlatpak();
     if (plan.isEmpty()) return;
     m_transaction.prepareNativeAyusFlatpak(plan.value(u"names"_s).toStringList(),plan.value(u"id"_s).toString(),
-        plan.value(u"scope"_s).toString());
+        plan.value(u"tokens"_s).toStringList());
     m_transaction.confirm();
 }
 
