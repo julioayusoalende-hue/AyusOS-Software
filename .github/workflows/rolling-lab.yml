@@ -1,0 +1,57 @@
+name: Rolling installed boot lab
+on:
+  push:
+    branches: [ci/software-rolling-lab]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: software-rolling-lab
+  cancel-in-progress: false
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        fs: [ext4, btrfs]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install isolated disk
+        run: |
+          test -c /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf
+          mkdir lab
+          cp tests/rolling/*.sh lab/
+          docker run --rm --privileged -v "$PWD/lab:/lab" -w /lab -e GITHUB_ACTIONS=true cachyos/cachyos:latest bash install.sh ${{ matrix.fs }}
+      - name: Check provenance of fork stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=51862459541
+          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 37c31296be59b38c227589c92fcc0ed3870f0737
+          for i in {1..65}; do
+            if gh run download "$id" -n software-stage -D stage; then break; fi
+            sleep 10
+          done
+          cd stage && sha256sum -c software-stage.sha256
+          truncate -s %512 software-stage.tar.gz
+      - name: Boot installed UEFI system
+        run: |
+          set -o pipefail
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd lab/vars.fd
+          sudo timeout 18m qemu-system-x86_64 -enable-kvm -cpu host -m 4608 -smp 2 -no-reboot -display none \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,file=lab/vars.fd -serial stdio -nic user,model=virtio-net-pci \
+            -drive file=lab/system.raw,format=raw,if=virtio \
+            -drive file=stage/software-stage.tar.gz,format=raw,if=virtio,readonly=on | tee serial.log
+          grep -F 'ROLLING_PASS ${{ matrix.fs }}' serial.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: serial-${{ matrix.fs }}
+          path: serial.log

@@ -1,0 +1,47 @@
+#!/bin/bash
+set -Eeuo pipefail
+fs=$(findmnt -no FSTYPE --target /)
+grep -q "labfs=$fs" /proc/cmdline
+test -d /sys/firmware/efi
+test "$(cat /proc/1/comm)" = systemd
+trap 'echo "LAB_ERROR $LINENO"; tail -20 /var/log/pacman.log' ERR
+echo "LAB_BOOT $fs"
+findmnt /
+pacman -Q ayusos-apps ayusos-control-center ayusos-branding linux snapper
+if [[ $fs == btrfs ]]; then
+    snapper -c root list-configs
+    [[ -f /etc/snapper/configs/root ]] || snapper -c root create-config /
+    snapper -c root create -d 'Before software lab'
+    snapper -c root list
+else
+    test ! -e /.snapshots
+fi
+pacman -Syu --noconfirm
+pacman -Dk
+# Mount only the candidate files over the installed tree for this boot.
+# No edits to package ownership or contents in the stable archive.
+mkdir -p /run/lab/{stage,upper,work}
+tar -xzf /dev/vdb -C /run/lab/stage
+mount -t overlay overlay -o lowerdir=/run/lab/stage/usr:/usr,upperdir=/run/lab/upper,workdir=/run/lab/work /usr
+ldd /usr/bin/cachyos-pi | tee /tmp/linked
+if grep -q 'not found' /tmp/linked; then exit 1; fi
+as_user() { runuser -u tester -- env HOME=/home/tester "$@"; }
+as_user mkdir -p /home/tester/.local/state/arch-update
+as_user /usr/bin/python3 -I /usr/lib/ayusos/software-update-status.py
+as_user env QT_QUICK_BACKEND=software xvfb-run -a bash -ec '
+  /usr/bin/cachyos-pi --updates &
+  pid=$!
+  sleep 10
+  kill -0 "$pid"
+  kill "$pid"
+'
+as_user /usr/bin/python3 -I /usr/lib/ayusos/software-postflight.py
+as_user /usr/bin/python3 -I /usr/lib/ayusos/software-preflight.py > /tmp/report
+python - <<'PY'
+import json
+r=json.load(open('/tmp/report'))
+print({k:v.get('state') for k,v in r.items() if isinstance(v,dict)})
+assert r['doctor']['state']=='clear' and r['repository_plan']['state']=='clear'
+PY
+test ! -e /var/lib/pacman/db.lck
+echo "ROLLING_PASS $fs"
