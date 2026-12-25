@@ -33,7 +33,7 @@ jobs:
           sed -i '/^\[options\]/a DisableSandboxNetwork' /etc/pacman.conf
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja git pkgconf \
-            python qt6-base qt6-declarative qt6-tools appstream-qt pacman elfutils vulkan-headers
+            python qt6-base qt6-declarative qt6-svg qt6-tools appstream-qt pacman elfutils vulkan-headers
 
       - uses: actions/checkout@v7
 
@@ -57,7 +57,7 @@ jobs:
 
       - name: Verify own staged installation
         run: |
-          DESTDIR="$PWD/stage" cmake --install build
-          test -x stage/usr/lib/ayusos/software-update-status.py
-          test -x stage/usr/bin/cachyos-pi
-          grep -Fx 'Name=AyusOS Software' stage/usr/share/applications/cachyos-pi.desktop
+          bash packaging/stage.sh build stage
+          grep -Fx 'depend|libalpm.so' stage.runtime.tsv
+          grep -Fx 'depend|qt6-svg' stage.runtime.tsv
+          ! grep -Fx 'depend|gcc-libs' stage.runtime.tsv

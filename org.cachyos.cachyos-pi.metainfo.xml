@@ -3,12 +3,7 @@
 <component type="desktop-application">
   <id>org.cachyos.cachyos-pi</id>
   <launchable type="desktop-id">cachyos-pi.desktop</launchable>
-  <name>CachyOS Package Installer</name>
-  <name xml:lang="es">Instalador de paquetes de CachyOS</name>
-  <name xml:lang="fr">Installateur de paquets CachyOS</name>
-  <name xml:lang="ja">CachyOS パッケージインストーラー</name>
-  <name xml:lang="pt_BR">Instalador de Pacotes do CachyOS</name>
-  <name xml:lang="zh_CN">CachyOS 软件包安装器</name>
+  <name>AyusOS Software</name>
   <summary>Install, remove and update apps and packages</summary>
   <summary xml:lang="es">Instala, quita y actualiza apps y paquetes</summary>
   <summary xml:lang="fr">Installer, supprimer et mettre à jour des applications et des paquets</summary>
@@ -17,13 +12,13 @@
   <summary xml:lang="zh_CN">安装、卸载和更新应用及软件包</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <developer id="org.cachyos">
-    <name>CachyOS</name>
+  <developer id="org.ayusos">
+    <name>AyusOS (fork of CachyOS Package Installer)</name>
   </developer>
   <description>
     <p>
-      A small app store for CachyOS. Browse, install, remove and update packages from the
-      CachyOS and Arch repositories, with icons and descriptions from the AppStream catalog.
+      The software center developed for AyusOS Rolling, based on CachyOS Package Installer.
+      Browse, install and remove packages with metadata from the AppStream catalog.
     </p>
     <p>
       Packages from the Arch User Repository can be searched and built after opting in. The
@@ -36,9 +31,9 @@
       <li>Lists updates for repository and AUR packages</li>
     </ul>
   </description>
-  <url type="homepage">https://github.com/CachyOS/packageinstaller</url>
-  <url type="bugtracker">https://github.com/CachyOS/packageinstaller/issues</url>
-  <url type="vcs-browser">https://github.com/CachyOS/packageinstaller</url>
+  <url type="homepage">https://github.com/julioayusoalende-hue/AyusOS-Software</url>
+  <url type="bugtracker">https://github.com/julioayusoalende-hue/AyusOS-Software/issues</url>
+  <url type="vcs-browser">https://github.com/julioayusoalende-hue/AyusOS-Software</url>
   <categories>
     <category>System</category>
     <category>PackageManager</category>

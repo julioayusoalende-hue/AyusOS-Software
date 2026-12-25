@@ -1,0 +1,24 @@
+# Runtime metadata maintained here, not copied from CachyOS packageinstaller.
+# type|package
+depend|appstream-qt
+depend|archlinux-appstream-data
+depend|elfutils
+depend|glibc
+depend|hicolor-icon-theme
+depend|kimageformats
+depend|libalpm.so
+depend|libgcc
+depend|libstdc++
+depend|pacman
+depend|pacman-contrib
+depend|polkit
+depend|python
+depend|qt6-base
+depend|qt6-declarative
+depend|qt6-svg
+optdepend|cachyos-rate-mirrors: rank the mirrors in settings
+optdepend|flatpak: support Flatpak apps
+optdepend|fuse2: support AppImages requiring FUSE 2
+optdepend|git: review and build AUR packages
+optdepend|paru: build reviewed AUR packages
+optdepend|ghostty: transitional AyusOS Update terminal integration

@@ -44,8 +44,9 @@ int main(int argc, char** argv) {
     QCoreApplication::setOrganizationName(u"CachyOS"_s);
     QCoreApplication::setApplicationName(u"cachyos-pi"_s);
     QCoreApplication::setApplicationVersion(QString::fromLatin1(PI_VERSION));
+    QGuiApplication::setApplicationDisplayName(u"AyusOS Software"_s);
     QGuiApplication::setDesktopFileName(u"cachyos-pi"_s);
-    QGuiApplication::setWindowIcon(QIcon::fromTheme(u"cachyos-pi"_s, QIcon(u":/qt/qml/CachyOS/PackageInstaller/icons/cachyos-pi.png"_s)));
+    QGuiApplication::setWindowIcon(QIcon::fromTheme(u"ayusos-software"_s, QIcon(u":/qt/qml/CachyOS/PackageInstaller/icons/ayusos-software.svg"_s)));
 
     initTranslations(app);
 

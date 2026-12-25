@@ -250,7 +250,7 @@ ApplicationWindow {
                 Image {
                     width: 34
                     height: 34
-                    source: "icons/cachyos-pi.png"
+                    source: "icons/ayusos-software.svg"
                     sourceSize: Qt.size(68, 68)
                 }
 
@@ -258,7 +258,7 @@ ApplicationWindow {
                     anchors.verticalCenter: brand.verticalCenter
 
                     PlainText {
-                        text: qsTr("CachyOS")
+                        text: "AyusOS"
                         font.pixelSize: Look.fontTitle
                         font.weight: Font.Bold
                     }

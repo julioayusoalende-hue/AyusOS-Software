@@ -227,6 +227,7 @@ qt_add_qml_module(${PROJECT_NAME}
     RESOURCES
         pkglist.yaml
         icons/cachyos-pi.png
+        icons/ayusos-software.svg
         icons/cachyos-kernel.png
         icons/cachyos-logo.png)
 
@@ -273,6 +274,9 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.cachyos.cachyos-pi.policy"
 install(FILES cachyos-pi.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES org.cachyos.cachyos-pi.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES icons/cachyos-pi.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+install(FILES icons/ayusos-software.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES LICENSE THIRD-PARTY.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ayusos-software)
+install(DIRECTORY LICENSES/ DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ayusos-software/LICENSES)
 install(FILES ${PI_THEME_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/cachyos-pi/themes)
 
 ##
@@ -280,6 +284,10 @@ install(FILES ${PI_THEME_FILES} DESTINATION ${CMAKE_INSTALL_DATADIR}/cachyos-pi/
 ##
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_executable(test-ayusupdateflow tests/test_ayusupdateflow.cpp src/ayusupdateflow.hpp)
+    target_include_directories(test-ayusupdateflow PRIVATE src)
+    target_link_libraries(test-ayusupdateflow PRIVATE project_options project_warnings)
+    add_test(NAME ayusos-update-flow COMMAND test-ayusupdateflow)
     add_test(NAME ayusos-update-status COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_gui_status.py)
     find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
     qt_add_executable(test-pkgscan tests/test_pkgscan.cpp)
