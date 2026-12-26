@@ -1,5 +1,6 @@
 #!/bin/bash
 set -Eeuo pipefail
+trap 'echo "WAYLAND_ERROR $LINENO"' ERR
 cd /run/desktop
 exec >output 2>&1
 trap 'touch /run/desktop/done' EXIT
@@ -8,6 +9,8 @@ test "$XDG_SESSION_TYPE" = wayland
 test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
 pgrep -x kwin_wayland
 pgrep -x plasmashell
+systemctl --user status arch-update.timer --no-pager || :
+systemctl --user is-enabled arch-update.timer
 systemctl --user is-active arch-update.timer
 systemctl --user show arch-update.timer -p Triggers
 for i in {1..45}; do

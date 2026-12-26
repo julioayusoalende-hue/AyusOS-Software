@@ -4,18 +4,19 @@ trap 'echo "GUEST_ERROR $LINENO"; tail -60 /run/desktop/output || true; journalc
 test "$(cat /etc/hostname)" = ayus-lab
 grep -q labfs=ext4 /proc/cmdline
 test -d /sys/firmware/efi
+echo "BOOT_ID $(cat /proc/sys/kernel/random/boot_id)"
 user() { runuser -u tester -- env HOME=/home/tester "$@"; }
 if [[ ! -f /root/firstboot ]]; then
     mkdir -p /run/lab/stage
     tar -xzf /dev/vdb -C /run/lab/stage
     pacman -Syu --noconfirm
     sha256sum /usr/bin/cachyos-pi >/root/previous-software
+    user mkdir -p /home/tester/.config/autostart /home/tester/.config/systemd/user/timers.target.wants
+    user ln -sf /usr/lib/systemd/user/arch-update.timer /home/tester/.config/systemd/user/timers.target.wants/arch-update.timer
     bash /root/migrate.sh
     cmp /usr/lib/ayusos/software-operation.py /run/lab/stage/usr/lib/ayusos/software-operation.py
     user bash -ec 'cd "$HOME"; cp -r /opt/lab-center center; cd center; bash build.sh'
     bash /root/desktop-probe.sh
-    user mkdir -p /home/tester/.config/autostart /home/tester/.config/systemd/user/timers.target.wants
-    user ln -sf /usr/lib/systemd/user/arch-update.timer /home/tester/.config/systemd/user/timers.target.wants/arch-update.timer
     cat >/home/tester/.config/autostart/lab.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -32,6 +33,7 @@ else
     test "$(cat /root/firstboot)" != "$(cat /proc/sys/kernel/random/boot_id)"
     user bash -ec 'cd "$HOME"; sha256sum -c original'
 fi
+systemctl is-enabled --global arch-update.timer || :
 install -d -o tester -g tester /run/desktop
 systemctl start cups.service
 install -m600 -o tester /dev/null /run/desktop/credential
@@ -46,6 +48,8 @@ ExecStart=-/usr/bin/agetty --autologin tester --noclear %I linux
 Restart=no
 UNIT
 systemctl daemon-reload
+systemctl stop "user@$(id -u tester).service"
+ls -l /home/tester/.config/systemd/user/timers.target.wants/
 touch /run/desktop/output
 chown tester:tester /run/desktop/output
 systemctl restart getty@tty1
