@@ -223,6 +223,7 @@ def make_patches(source, rolling, sha, compatibility):
         "branding/apps/resolve-upstream.sh": resolve,
         "branding/apps/build.sh": app_build,
         "branding/apps/labels.sh": app_labels,
+        "branding/packages/PKGBUILD": lambda s: once(once(s, "ayusos-control-center>=1.0.0-7", "ayusos-control-center>=1.0.0-8", "center version"), 'conflicts=("${replaces[@]}" arch-update)', 'conflicts=("${replaces[@]}" arch-update cachy-update)', "compatibility aliases"),
         "branding/packages/build.sh": native_packages,
         "branding/packages/labels.sh": package_labels,
         "branding/packages/workflow.yml": native_workflow,

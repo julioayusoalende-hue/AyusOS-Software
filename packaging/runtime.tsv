@@ -21,5 +21,4 @@ optdepend|flatpak: support Flatpak apps
 optdepend|fuse2: support AppImages requiring FUSE 2
 optdepend|git: review and build AUR packages
 optdepend|paru: build reviewed AUR packages
-optdepend|ghostty: transitional AyusOS Update terminal integration
 optdepend|archlinux-contrib: comprobar servicios con checkservices

@@ -69,6 +69,19 @@ done < "$1"
             self.assertIn("software-check.py",(root/"usr/lib/systemd/user/arch-update.service").read_text())
             self.assertIn("Exec=/usr/bin/cachyos-pi --updates",(root/"usr/share/applications/arch-update.desktop").read_text())
 
+    def test_aur_spanish(self):
+        import re
+        import xml.etree.ElementTree as ET
+        tree=ET.parse(here.parent/"i18n/cachyos-pi_es.ts")
+        for name in ("AurPage","AurDetailsPage"):
+            catalog={m.findtext("source"):m.find("translation") for c in tree.iter("context") if c.findtext("name")==name for m in c.findall("message")}
+            for source in re.findall(r'qsTr\("([^"]+)"',(here.parent/"qml"/(name+".qml")).read_text()):
+                translation=catalog[source]
+                self.assertIsNone(translation.get("type"),source)
+                for item in translation.findall("numerusform") or [translation]:
+                    self.assertTrue(item.text.strip(),source)
+                    self.assertEqual(sorted(re.findall(r"%[n0-9]+",source)),sorted(re.findall(r"%[n0-9]+",item.text)))
+
     def test_dependency_pins_are_complete(self):
         build=(here.parent/"CMakeLists.txt").read_text()+(here.parent/"libpi/tests/CMakeLists.txt").read_text()
         for row in (here/"source-pins.tsv").read_text().splitlines():

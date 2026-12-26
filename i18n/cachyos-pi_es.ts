@@ -803,6 +803,51 @@
             <numerusform>Omitir e instalar %n paquetes</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="176"/>
+        <source>%1 → newest commit</source>
+        <translation>%1 → último commit</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="199"/>
+        <source>In removal</source>
+        <translation>Marcado para eliminar</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="199"/>
+        <source>Add to removal</source>
+        <translation>Marcar para eliminar</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="200"/>
+        <source>Selected</source>
+        <translation>Seleccionado</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="200"/>
+        <source>Add to install</source>
+        <translation>Marcar para instalar</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="271"/>
+        <source>An automatic check marked the points below. It only knows common tricks and cannot tell you that a package is safe, so read the changes as well.</source>
+        <translation>La comprobación automática señaló estos puntos. Solo detecta riesgos conocidos. Lee los cambios antes de decidir si confías en la receta.</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="274"/>
+        <source>The automatic check found nothing unusual. It only knows common tricks and cannot tell you that a package is safe, so still read the changes.</source>
+        <translation>La comprobación automática no detectó nada inusual. Eso no garantiza que el paquete sea seguro. Lee los cambios antes de aceptarlos.</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="413"/>
+        <source>The whole script as it is now, for reference. Only the changes above are new since version %1.</source>
+        <translation>Aquí puedes consultar el script completo. Más arriba se muestran los cambios desde la versión %1.</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurDetailsPage.qml" line="462"/>
+        <source>I have read the changes and trust them</source>
+        <translation>He leído los cambios y confío en ellos</translation>
+    </message>
 </context>
 <context>
     <name>AurPage</name>
@@ -829,7 +874,7 @@
     <message>
         <location filename="../qml/AurPage.qml" line="40"/>
         <source>Community packages, built on your machine. Not reviewed by CachyOS.</source>
-        <translation>Paquetes de la comunidad, compilados en tu equipo. CachyOS no los revisa.</translation>
+        <translation>Paquetes de la comunidad que se compilan en tu equipo. Revisa cada receta y acéptala solo si confías en ella.</translation>
     </message>
     <message>
         <location filename="../qml/AurPage.qml" line="46"/>
@@ -898,6 +943,26 @@
         <location filename="../qml/AurPage.qml" line="95"/>
         <source>No AUR packages match “%1”.</source>
         <translation>Ningún paquete del AUR coincide con «%1».</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurPage.qml" line="48"/>
+        <source>Done</source>
+        <translation>Listo</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurPage.qml" line="48"/>
+        <source>Select</source>
+        <translation>Seleccionar</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurPage.qml" line="84"/>
+        <source>%1 → newest commit</source>
+        <translation>%1 → último commit</translation>
+    </message>
+    <message>
+        <location filename="../qml/AurPage.qml" line="94"/>
+        <source>Update from %1 to the newest commit of its source</source>
+        <translation>Actualizar desde %1 al último commit del código fuente</translation>
     </message>
 </context>
 <context>

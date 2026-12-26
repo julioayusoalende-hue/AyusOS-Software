@@ -8,6 +8,7 @@ for sub in usr/bin usr/share/applications usr/lib/systemd/user usr/lib/arch-upda
     [[ $(realpath -m "$apps/$sub") == "$apps/$sub" ]]
 done
 install -Dm755 "$src/update-compat" "$apps/usr/bin/arch-update"
+ln -sfnT arch-update "$apps/usr/bin/cachy-update"
 install -Dm644 "$src/ayusos-updates.desktop" "$apps/usr/share/applications/arch-update.desktop"
 install -Dm644 "$src/ayusos-software-tray.desktop" "$apps/usr/share/applications/arch-update-tray.desktop"
 install -Dm644 "$src/ayusos-software-tray.desktop" "$apps/etc/xdg/autostart/arch-update-tray.desktop"
