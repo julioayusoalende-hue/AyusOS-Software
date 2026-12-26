@@ -58,6 +58,12 @@ done < "$1"
             result=subprocess.run(["bash",str(resolver),str(manifest)],env=env,text=True,capture_output=True,check=True)
             self.assertEqual(result.stdout.strip(),line)
 
+    def test_cold_flatpak_remote(self):
+        row='flatpak remote-ls --updates --cached --columns=name || return'
+        self.assertEqual(module.tray_query((row+'\n')*2), (row.replace(' --cached','')+'\n')*2)
+        with self.assertRaises(ValueError):
+            module.tray_query(row)
+
     def test_dependency_pins_are_complete(self):
         build=(here.parent/"CMakeLists.txt").read_text()+(here.parent/"libpi/tests/CMakeLists.txt").read_text()
         for row in (here/"source-pins.tsv").read_text().splitlines():

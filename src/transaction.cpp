@@ -204,7 +204,8 @@ void Transaction::prepare(Kind kind, const QStringList& targets, const QList<Add
     begin(kind, targets);
 }
 
-void Transaction::prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory) {
+void Transaction::prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory,
+                             std::function<QString()> revalidate) {
     if (m_state != Idle || names.isEmpty() || directories.isEmpty()) {
         return;
     }
@@ -214,6 +215,7 @@ void Transaction::prepareAur(const QStringList& names, const QStringList& direct
     // Its install steps go through our helper, under one polkit action that remembers
     // the authentication, so the password is asked for once and not once per step.
     m_nativeFlatpak = false;
+    m_verifyAur = std::move(revalidate);
     m_program = u"paru"_s;
     m_args    = QStringList{u"-B"_s, u"-i"_s, u"--noconfirm"_s, u"--nosudoloop"_s, u"--sudo"_s, u"pkexec"_s,
                    u"--sudoflags"_s, helperPath(), u"--mode=pkgbuilds"_s,
@@ -467,6 +469,13 @@ void Transaction::interrupt() {
 void Transaction::confirm() {
     if (m_state != Confirm || !m_planError.isEmpty()) {
         return;
+    }
+    if (m_kind == AurInstall) {
+        m_planError = m_verifyAur ? m_verifyAur() : tr("Falta la revisión de AUR.");
+        if (!m_planError.isEmpty()) {
+            emit planChanged();
+            return;
+        }
     }
     setState(Running);
     if (m_nativeFlatpak) appendLog(tr("Actualizando los componentes revisados…")+u'\n');

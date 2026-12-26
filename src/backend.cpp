@@ -652,6 +652,19 @@ void Backend::installManyFromAur(const QStringList& names) {
             emit notice(directories.error());
             return;
         }
-        m_transaction.prepareAur(names, *directories, m_aur.buildWorkingDirectory());
+        const auto reviewed = m_aur.reviewedPlan(names);
+        if (!reviewed) {
+            emit notice(reviewed.error());
+            return;
+        }
+        m_transaction.prepareAur(names, *directories, m_aur.buildWorkingDirectory(),
+            [this, names, proposal=*reviewed, paths=*directories]() -> QString {
+                const auto current = m_aur.reviewedPlan(names);
+                if (!current) return current.error();
+                const auto checkout = m_aur.buildDirectories(names);
+                if (!checkout || *checkout != paths || *current != proposal)
+                    return tr("La propuesta de AUR ha cambiado. Vuelve a revisar las recetas.");
+                return {};
+            });
     }
 }

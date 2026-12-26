@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QObject>
+#include <functional>
 #include <QPointer>
 #include <QProcess>
 #include <QStringDecoder>
@@ -123,7 +124,8 @@ class Transaction : public QObject {
     Q_INVOKABLE void toggleOptional(const QString& name);
     /// Builds reviewed AUR checkouts. `directories` hold the PKGBUILDs of `names`;
     /// `workingDirectory` must be empty, paru also looks for PKGBUILDs below it.
-    void prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory);
+    void prepareAur(const QStringList& names, const QStringList& directories, const QString& workingDirectory,
+                    std::function<QString()> revalidate);
     /// Runs `flatpak` with `arguments`; `names` is what the dialog calls the operation.
     /// `cleanup` is a second run that follows a successful first one and may fail.
     void prepareFlatpak(Kind kind, const QStringList& names, const QStringList& arguments, const QStringList& cleanup = {});
@@ -184,6 +186,7 @@ class Transaction : public QObject {
     bool m_nativeFlatpak = false;
     bool m_nativeOverflow = false;
     QString m_nativeId;
+    std::function<QString()> m_verifyAur;
     QByteArray m_nativeOutput;
     bool m_helperStarted = false;  ///< pkexec let the helper through: a 126 or 127 is then not a refusal
     QString m_failureReason;

@@ -148,6 +148,15 @@ grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' "$tray_entry"
 """, "tray activation")
 
 
+def tray_query(text):
+    # The AppStream cache is not an OSTree summary. A signed remote may
+    # have never populated the latter. Allow a real query and propagate errors.
+    marker = "flatpak remote-ls --updates --cached --columns="
+    if text.count(marker) != 2:
+        raise ValueError("unexpected Flatpak checker")
+    return text.replace(marker,"flatpak remote-ls --updates --columns=")
+
+
 def control_center(text):
     return once(text,
         '{"Actualizaciones","Abrir AyusOS Update en Ghostty","ayusos-update","Aplicaciones","/usr/bin/ghostty",{"-e",wrapper,"update"},"/usr/bin/arch-update"}',
@@ -201,6 +210,7 @@ def make_patches(source, rolling, sha, compatibility):
     if not re.fullmatch(r"[a-f0-9]{40}", sha) or not re.fullmatch(r"(?:[0-9]+:)?[0-9][a-zA-Z0-9._+]*-[0-9]+(?:\.[0-9]+)?", compatibility):
         raise ValueError("invalid pinned fork revision or provider compatibility")
     changes = {
+        "branding/apps/ayus-update/check_updates.sh": tray_query,
         "branding/control-center/main.cpp": control_center,
         "branding/control-center/PKGBUILD": lambda s: center_build(s,(source/"branding/control-center/main.cpp").read_text()),
         "branding/apps/upstream.tsv": lambda s: manifest(s,sha,compatibility),

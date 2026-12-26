@@ -774,7 +774,10 @@ std::expected<QJsonObject, QString> AurClient::reviewedPlan(const QStringList& n
     auto actual = names;
     actual.removeDuplicates();
     actual.sort();
-    if (actual != wanted || actual.size() != names.size()) return std::unexpected(tr("La propuesta AUR ha cambiado. Revísala de nuevo."));
+    // Independent updates can be skipped in the review queue. blockedReason
+    // below still requires the full dependency closure for every accepted one.
+    if (actual.size() != names.size() || std::ranges::any_of(actual, [&wanted](const auto& n) { return !wanted.contains(n); }))
+        return std::unexpected(tr("La propuesta AUR ha cambiado. Revísala de nuevo."));
     if (const auto reason = blockedReason(actual,true); !reason.isEmpty()) return std::unexpected(reason);
     std::vector<ayusos::ReviewedAurRecipe> rows;
     for (const auto& name : actual) {

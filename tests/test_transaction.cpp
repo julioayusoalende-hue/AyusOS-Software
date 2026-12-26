@@ -157,6 +157,14 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     CHECK((tx.lastLine().endsWith(u"replace upgrade legacy -- new codec --"_s) || tx.lastLine().endsWith(u"replace upgrade legacy -- codec new --"_s)));
     tx.dismiss();
 
+    // A checkout changed while the confirmation was open. No build starts.
+    tx.prepareAur({u"example"_s}, {u"/tmp/unused"_s}, u"/"_s, [] { return u"changed checkout"_s; });
+    REQUIRE(tx.state()==Transaction::Confirm);
+    tx.confirm();
+    CHECK(tx.state()==Transaction::Confirm);
+    CHECK(tx.planError()==u"changed checkout"_s);
+    tx.cancel();
+
     // A native Flatpak proposal opens the same graphical confirmation and
     // starts no process until accepted. Invalid plan identities cannot open
     // it at all, and the next ordinary transaction resets the native flag.
