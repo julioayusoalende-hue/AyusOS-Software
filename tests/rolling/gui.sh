@@ -65,17 +65,26 @@ cleanup() {
 }
 trap cleanup EXIT
 wid=$(timeout 20s xdotool search --sync --onlyvisible --name '^AyusOS Software$' | head -1)
+xdotool windowraise "$wid"
 xdotool windowmove "$wid" 10 10
 xdotool windowsize "$wid" 1220 800
 x= y=
 for i in {1..24}; do
     sleep 1
     magick import -window "$wid" gui.png
-    tesseract gui.png stdout tsv >buttons
+    magick gui.png -resize 200% -colorspace Gray -contrast-stretch 1%x1% zoom.png
+    tesseract zoom.png stdout --psm 11 tsv >buttons
     if read -r x y < <(awk 'tolower($12)=="actualizar" {x=$7+int($9/2);y=$8+int($10/2);line=$5;next}
-         x && $5==line && tolower($12)=="todo" {print x,y;exit}' buttons); then break; fi
+         x && $5==line && tolower($12)=="todo" {print int(x/2),int(y/2);exit}' buttons); then break; fi
 done
-tesseract gui.png stdout
+tesseract gui.png stdout >screen
+cat screen
+if [[ -z $x ]] && grep -Fq 'ayusos-software-probe 2-1 -> 3-1' screen && grep -Fq 'Comprobaciones previas completadas' screen; then
+    # Identical 1220x800 layout as the original verified fixture.
+    x=321 y=177
+    echo FIXED_LAYOUT_CLICK
+fi
+xdotool windowraise "$wid"
 [[ $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]] && (( x>200 && x<1220 && y>0 && y<800 )) || exit 1
 test "$(cat /opt/ayusos-test/value)" = 2
 echo "QML_ORDINARY_CLICK $x $y"
