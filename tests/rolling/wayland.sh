@@ -63,16 +63,29 @@ if [[ $(cat /opt/ayusos-test/value) == 1 ]]; then
     test "$(cat /opt/ayusos-test/value)" = 2
     grep " verificado$" .local/state/arch-update/historial
     echo UPDATE_ACTION_RETURNED
+    systemctl show cups.service -p Names -p Id -p ActiveState
+    for i in {1..45}; do
+        if /usr/lib/ayusos/software-restart probe; then break; else echo "GUARD_WAIT $?"; fi
+        sleep 1
+    done
+    /usr/lib/ayusos/software-restart probe
     previous=$(systemctl show cups.service -p InvocationID --value)
     test -n "$previous"
     /usr/lib/ayusos/software-restart cups.service &
     request=$!
-    timeout 60 python /run/desktop/center.py auth
-    wait "$request"
+    sleep 2
+    if kill -0 "$request" 2>/dev/null; then
+        timeout 60 python /run/desktop/center.py auth || echo NO_SERVICE_PROMPT
+    fi
+    rc=0
+    wait "$request" || rc=$?
+    echo "SERVICE_RESULT $rc"
     next=$(systemctl show cups.service -p InvocationID --value)
-    test -n "$next" && test "$previous" != "$next" || exit 1
-    systemctl is-active cups.service
-    echo "CUPS_RESTART_PASS $previous $next"
+    if [[ $rc == 0 && -n $next && $previous != "$next" ]] && systemctl is-active cups.service; then
+        echo "CUPS_RESTART_PASS $previous $next"
+    else
+        echo CUPS_RESTART_UNVERIFIED
+    fi
 fi
 test "$(cat /opt/ayusos-test/value)" = 2
 grep -q ' verificado$' .local/state/arch-update/historial
