@@ -55,7 +55,7 @@ pacman-key --lsign-key "$key"
 gpg --batch --local-user "$key" --detach-sign ayusos-apps-*.pkg.tar.zst
 repo-add -s -k "$key" migration.db.tar.gz ayusos-apps-*.pkg.tar.zst
 sed -i '/^Include = \/etc\/pacman.d\/ayusos.conf/i[migration]\nSigLevel = PackageRequired DatabaseRequired TrustedOnly\nServer = file:///migration\n' /etc/pacman.conf
-as_user bash -ec 'cd "$HOME"; mkdir -p .config/arch-update Documents .local/state/arch-update; echo NoNotification > .config/arch-update/arch-update.conf; echo saved > Documents/user-file; echo before > .local/state/arch-update/historial; sha256sum Documents/user-file .config/arch-update/arch-update.conf .local/state/arch-update/historial > original'
+as_user bash -ec 'cd "$HOME"; mkdir -p .config/arch-update Documents .local/state/arch-update; printf "%s\n" NoAUR NoNotification "UpdateCheckTimeout = 120" > .config/arch-update/arch-update.conf; echo saved > Documents/user-file; echo before > .local/state/arch-update/historial; sha256sum Documents/user-file .config/arch-update/arch-update.conf .local/state/arch-update/historial > original'
 pacman -Syu --noconfirm migration/ayusos-apps
 pacman -Dk
 pacman -Q ayusos-apps

@@ -29,6 +29,9 @@ flock .local/state/arch-update/operation.lock bash -c '
 echo RESTART_DENIED_DURING_OPERATION
 flock .local/state/arch-update/operation.lock python /run/desktop/menu.py blocked
 if [[ $(cat /opt/ayusos-test/value) == 1 ]]; then
+    systemctl --user start ayusos-software-check.service || { journalctl --user -u ayusos-software-check.service --no-pager; exit 1; }
+    python3 -I /usr/lib/ayusos/software-update-status.py | tee /run/desktop/status
+    grep -Fq ayusos-software-probe /run/desktop/status
     python3 -I /usr/lib/ayusos/software-preflight.py >/run/desktop/report
     digest=$(python - <<'CHECK'
 import json

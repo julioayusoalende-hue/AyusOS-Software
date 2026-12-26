@@ -25,7 +25,7 @@ def press(node):
 
 mode=sys.argv[1]
 seen=set()
-for _ in range(45):
+for attempt in range(40):
     desk=Atspi.get_desktop(0)
     for i in range(desk.get_child_count()):
         app=desk.get_child_at_index(i)
@@ -43,7 +43,9 @@ for _ in range(45):
                 continue
             nodes=list(visit(app))
             fields=[n for n in nodes if n.get_role()==Atspi.Role.PASSWORD_TEXT]
-            buttons=[n for n in nodes if n.get_name() in ("Authenticate","OK","Autenticar","Aceptar")]
+            buttons=[n for n in nodes if (n.get_name() or "").replace("&","") in ("Authenticate","OK","Autenticar","Aceptar","Unlock","Authorize")]
+            if attempt in (5,15,30):
+                print("POLKIT",len(fields),[(n.get_role_name(), n.get_name()) for n in nodes if n.get_role()==Atspi.Role.PUSH_BUTTON],flush=True)
             if len(fields)==1 and buttons:
                 assert fields[0].get_editable_text_iface().set_text_contents(Path("/run/desktop/credential").read_text())
                 time.sleep(.4)
@@ -56,6 +58,8 @@ for _ in range(45):
             continue
         for node in visit(app):
             label=node.get_name() or ""
+            if attempt in (6,22) and label and len(label)<140 and mode in ("confirm","update"):
+                print("CONTROL",label,flush=True)
             if label.replace("&","") not in {"center":["Actualizaciones"],"update":["Actualizar todo"],"confirm":["Yes","Sí"]}[mode]:
                 continue
             if node.get_state_set().contains(Atspi.StateType.ENABLED) and press(node):
