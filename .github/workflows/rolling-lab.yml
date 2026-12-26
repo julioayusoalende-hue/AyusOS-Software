@@ -21,12 +21,25 @@ jobs:
           ref: d53cd5fd754ec3cec3e7a5ce08939f8d80d418d9
           path: candidate
           persist-credentials: false
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: iso
         with:
           path: official.iso
           key: rolling-iso-7402a1871b25e1d73f919cbca8e776e765fc8f2fb4d43059b7cf2262eaaa9754
+      - name: Verify Rolling release parts and ISO
+        timeout-minutes: 14
+        run: |
+          set -o pipefail
+          bash tests/rolling/download-iso.sh 2>&1 | tee provenance.log
+      - uses: actions/cache/save@v4
+        if: steps.iso.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: official.iso
+          key: ${{ steps.iso.outputs.cache-primary-key }}
       - name: Install isolated disk
         run: |
+          exec > >(tee install.log) 2>&1
           test -c /dev/kvm
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf xorriso
@@ -41,8 +54,6 @@ jobs:
           p=pathlib.Path('lab/branding/control-center/main.cpp')
           p.write_text(module['control_center'](p.read_text()))
           PY
-          test -f official.iso || curl --fail --location --retry 3 --max-time 900 -sS https://archive.org/download/ayusos-rolling-2.0-7402a1871b25/ayusos-rolling-2.0-x86_64.iso -o official.iso
-          echo '7402a1871b25e1d73f919cbca8e776e765fc8f2fb4d43059b7cf2262eaaa9754  official.iso' | sha256sum -c -
           xorriso -osirrox on -indev official.iso -extract /arch/boot/x86_64/vmlinuz-linux-cachyos kernel -extract /arch/boot/x86_64/initramfs-linux-cachyos.img initramfs
           uuid=$(blkid -p -s UUID -o value official.iso)
           test -n "$uuid"
@@ -88,4 +99,7 @@ jobs:
         if: always()
         with:
           name: serial-iso
-          path: serial.log
+          path: |
+            provenance.log
+            serial.log
+            install.log
