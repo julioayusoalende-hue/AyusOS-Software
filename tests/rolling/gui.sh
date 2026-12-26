@@ -49,8 +49,9 @@ watcher
 /usr/bin/arch-update --tray >gui.log 2>&1 &
 tray_pid=$!
 for i in {1..25}; do
-    bus=$(busctl --user --no-pager list | awk -v pid="$tray_pid" '$2==pid && /^org.kde.StatusNotifierItem-/{print $1}')
-    if [[ $bus ]] && watcher | grep -F "$bus/"; then break; fi
+    items=$(watcher)
+    bus=$(busctl --user --no-pager list | awk -v pid="$tray_pid" -v items="$items" '$2==pid && index(items,"\"" $1 "/StatusNotifierItem\""){print $1}')
+    if [[ -n $bus ]]; then break; fi
     sleep 1
 done
 busctl --user list | grep -E 'StatusNotifier|ayusos' || :
