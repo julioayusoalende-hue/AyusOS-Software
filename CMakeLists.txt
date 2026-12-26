@@ -192,7 +192,7 @@ if(FLATPAK_FOUND)
 endif()
 
 add_theme_catalog(${PROJECT_NAME})
-target_compile_definitions(${PROJECT_NAME} PRIVATE AYUSOS_UPDATE_STATUS_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-update-status.py"
+target_compile_definitions(${PROJECT_NAME} PRIVATE AYUSOS_OPERATION_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-operation.py" AYUSOS_UPDATE_STATUS_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-update-status.py"
     AYUSOS_UPDATE_PREFLIGHT_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/ayusos/software-preflight.py")
 
 set(PI_QML_FILES
@@ -311,6 +311,7 @@ install(FILES packaging/ayusos-software-check.service packaging/ayusos-software-
 install(FILES packaging/ayusos-software-tray.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/ayusos-software)
 install(FILES packaging/install-updater.sh packaging/update-compat packaging/ayusos-updates.desktop packaging/ayusos-software-check.timer packaging/ayusos-software-check.service DESTINATION ${CMAKE_INSTALL_DATADIR}/ayusos-software)
 install(PROGRAMS tools/ayusos/check.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-check.py)
+install(PROGRAMS tools/ayusos/operation.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-operation.py)
 install(PROGRAMS tools/ayusos/restart.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-restart)
 install(PROGRAMS tools/ayusos/gui_status.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-update-status.py)
 install(PROGRAMS tools/ayusos/preflight.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-preflight.py)
@@ -365,6 +366,7 @@ if(BUILD_TESTING)
     add_test(NAME ayusos-preflight COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_preflight.py)
     add_test(NAME ayusos-execute COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_execute.py)
     add_test(NAME ayusos-check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_check.py)
+    add_test(NAME ayusos-operation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_operation.py)
     add_test(NAME ayusos-restart COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_restart.py)
     add_test(NAME ayusos-history COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_history.py)
     add_test(NAME ayusos-postflight COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/test_postflight.py)
@@ -421,7 +423,7 @@ if(BUILD_TESTING)
 
     qt_add_executable(test-transaction tests/test_transaction.cpp src/transaction.cpp src/transaction.hpp
         $<TARGET_OBJECTS:pi_doctest_main>)
-    target_compile_definitions(test-transaction PRIVATE PI_HELPER_PATH="/missing" DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
+    target_compile_definitions(test-transaction PRIVATE AYUSOS_OPERATION_PATH="${CMAKE_CURRENT_SOURCE_DIR}/tools/ayusos/operation.py" PI_HELPER_PATH="/missing" DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
     target_include_directories(test-transaction PRIVATE src libpi/tests)
     target_link_libraries(test-transaction PRIVATE pi::pi project_options project_warnings doctest::doctest Qt6::Test Qt6::Qml Qt6::Gui Qt6::Concurrent)
     add_test(NAME transaction COMMAND test-transaction)

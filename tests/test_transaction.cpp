@@ -4,6 +4,9 @@
 
 #include <QGuiApplication>
 #include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTest>
+#include <sys/file.h>
 
 using namespace Qt::StringLiterals;
 
@@ -180,4 +183,23 @@ TEST_CASE("only the latest preview and its chosen add-ons reach the helper") {
     tx.prepareFlatpak(Transaction::FlatpakUpdate,{}, {u"update"_s});
     CHECK(!tx.isNativeAyusFlatpak());
     tx.cancel();
+
+    // The UI can be destroyed between fork and exec. Watch the real operation
+    // lock from an independent open file description until the worker exits.
+    script("flatpak", "touch_marker=$1; echo ready > \"$touch_marker\"; /usr/bin/sleep 1");
+    const auto marker=root/"running";
+    {
+        Transaction detached;
+        detached.prepareFlatpak(Transaction::FlatpakUpdate,{}, {QString::fromStdString(marker.string())});
+        detached.confirm();
+        REQUIRE(detached.state()==Transaction::Running);
+    }
+    for (int i=0;i<200 && !std::filesystem::exists(marker);++i) QTest::qWait(10);
+    REQUIRE(std::filesystem::exists(marker));
+    QFile observer(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)+u"/arch-update/operation.lock"_s);
+    REQUIRE(observer.open(QIODevice::ReadOnly));
+    CHECK(::flock(observer.handle(),LOCK_EX|LOCK_NB)==-1);
+    CHECK(errno==EWOULDBLOCK);
+    QTest::qWait(1300);
+    CHECK(::flock(observer.handle(),LOCK_EX|LOCK_NB)==0);
 }

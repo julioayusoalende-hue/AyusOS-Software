@@ -417,7 +417,13 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
     process->setStandardInputFile(QProcess::nullDevice());
     process->setWorkingDirectory(workingDirectory);
     // a group of its own, so one SIGINT reaches everything it started (makepkg, ...)
-    process->setChildProcessModifier([] { ::setpgid(0, 0); });
+    const int lock=m_operationLock.handle();
+    process->setChildProcessModifier([process,lock] {
+        // Clear CLOEXEC only in this child. The GUI keeps its own descriptor
+        // across optional follow-up steps and never unlocks the shared OFD.
+        if (::setpgid(0,0)<0 || lock<3 || ::fcntl(lock,F_SETFD,0)<0)
+            process->failChildProcessModifier("operation lock");
+    });
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
         if (process == m_process && m_state == Running) {
             if (m_nativeFlatpak) {
@@ -462,7 +468,9 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
             finish(false);
         }
     });
-    process->start(program, args);
+    QStringList supervised{u"-I"_s,u"" AYUSOS_OPERATION_PATH ""_s,QString::number(lock),program};
+    supervised.append(args);
+    process->start(u"/usr/bin/python3"_s,supervised);
 }
 
 void Transaction::interrupt() {
