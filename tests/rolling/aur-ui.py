@@ -53,16 +53,6 @@ def click(prefix,expected=0):
                     continue
                 action=node.get_action_iface()
                 print("TARGET",text,node.get_role_name(),[action.get_action_name(k) for k in range(action.get_n_actions())] if action else [],flush=True)
-                if prefix=="AUR" and node.get_role()==Atspi.Role.PAGE_TAB:
-                    obj=node.get_component_iface()
-                    if obj:
-                        obj.grab_focus()
-                        time.sleep(.4)
-                        if node.get_state_set().contains(Atspi.StateType.FOCUSED):
-                            subprocess.run(["ydotool","key","57:1","57:0"],check=True)
-                            print("QML_KEY",text,flush=True)
-                            time.sleep(1)
-                            return
                 if action:
                     for index in range(action.get_n_actions()):
                         if action.get_action_name(index).lower() not in ("click","activate","press","toggle","select"):
@@ -78,7 +68,7 @@ def click(prefix,expected=0):
         time.sleep(1)
     raise SystemExit("Missing QML action "+prefix)
 
-click("AUR")
+click("Revisar recetas de AUR")
 click("Review and update all")
 click("I have read",1)
 click("Next package",1)

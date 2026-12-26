@@ -8,7 +8,19 @@ export YDOTOOL_SOCKET=/run/lab-input
 test "$XDG_SESSION_TYPE" = wayland
 pgrep -x kwin_wayland
 pgrep -x plasmashell
-QT_QPA_PLATFORM=wayland /opt/fixture/cachyos-pi >client.log 2>&1 &
+# Supply the isolated RPC's two offers using the normal status writer.
+# Do not run the public AUR checker against lab package names.
+python3 -I - <<'CHECK'
+from pathlib import Path
+import runpy,json,urllib.request,subprocess
+home=Path.home()
+offers=json.load(urllib.request.urlopen("http://127.0.0.1:18888/rpc/v5/info?arg%5B%5D=lab-app&arg%5B%5D=lab-lib"))["results"]
+assert {o["Name"] for o in offers}=={"lab-lib","lab-app"}
+rows=[subprocess.check_output(["pacman","-Q",o["Name"]],text=True).strip()+" -> "+o["Version"] for o in offers]
+print("LOCAL_RPC_STATUS",rows)
+runpy.run_path("/usr/lib/ayusos/software-check.py")["publish"](home/".local/state/arch-update",home/".config/arch-update/arch-update.conf",lambda _:dict(packages=[],aur=rows,flatpak=[]))
+CHECK
+QT_QPA_PLATFORM=wayland /opt/fixture/cachyos-pi --updates >client.log 2>&1 &
 sleep 6
 timeout 170 python3 aur-ui.py
 timeout 55 python3 center.py auth
