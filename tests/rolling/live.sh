@@ -1,5 +1,6 @@
 #!/bin/bash
 exec >/dev/ttyS0 2>&1
+echo LIVE_BOOTSTRAP_STARTED
 set -Eeuo pipefail
 trap 'echo "LIVE_ERROR $LINENO"; systemctl --no-block poweroff' ERR
 grep -qw ayus_iso_lab /proc/cmdline

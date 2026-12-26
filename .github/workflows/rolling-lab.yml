@@ -62,10 +62,22 @@ jobs:
           truncate -s %512 bootstrap.raw
           truncate -s 24G system.raw
           set -o pipefail
-          sudo timeout 17m qemu-system-x86_64 -enable-kvm -cpu host -m 6400 -smp 3 -no-reboot -display none -serial stdio -nic user,model=virtio-net-pci \
-            -kernel kernel -initrd initramfs -append "archisobasedir=arch archisosearchuuid=$uuid cow_spacesize=4G copytoram=n console=ttyS0 ayus_iso_lab systemd.run=\"/usr/bin/bash /dev/vdb\" systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
+          sudo timeout 17m qemu-system-x86_64 -pidfile live.pid -fw_cfg name=opt/io.systemd.credentials/systemd.extra-unit.live-bootstrap.service,file=tests/rolling/live-bootstrap.service -enable-kvm -cpu host -m 6400 -smp 3 -no-reboot -display none -serial stdio -nic user,model=virtio-net-pci \
+            -kernel kernel -initrd initramfs -append "archisobasedir=arch archisosearchuuid=$uuid cow_spacesize=4G copytoram=n console=ttyS0 ayus_iso_lab systemd.wants=live-bootstrap.service systemd.show_status=yes" \
             -drive file=system.raw,format=raw,if=virtio -drive file=bootstrap.raw,format=raw,if=virtio,readonly=on \
-            -drive file=data.raw,format=raw,if=virtio,readonly=on -cdrom official.iso | tee serial.log
+            -drive file=data.raw,format=raw,if=virtio,readonly=on -cdrom official.iso 2>&1 | tee serial.log &
+          pipe=$!
+          for i in {1..90}; do
+            if grep -qE 'ISO_LIVE_BOOT|LIVE_ERROR' serial.log; then break; fi
+            kill -0 "$pipe" 2>/dev/null || break
+            sleep 1
+          done
+          if ! grep -q ISO_LIVE_BOOT serial.log; then
+            echo "No bootstrap marker in 90 seconds"
+            if test -s live.pid && kill -0 "$pipe" 2>/dev/null; then sudo kill -TERM "$(cat live.pid)"; fi
+            exit 1
+          fi
+          wait "$pipe"
           grep -F ISO_DISK_INSTALLED serial.log
       - name: Check provenance of fork stage
         env:

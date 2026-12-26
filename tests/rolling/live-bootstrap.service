@@ -1,0 +1,11 @@
+[Unit]
+Description=AyusOS disposable ISO installation
+ConditionKernelCommandLine=ayus_iso_lab
+Requires=dev-vdb.device dev-vdc.device
+After=dev-vdb.device dev-vdc.device local-fs.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /dev/vdb
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=16min
