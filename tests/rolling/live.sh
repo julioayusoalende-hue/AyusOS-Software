@@ -15,10 +15,11 @@ systemctl start NetworkManager
 for i in {1..45}; do getent hosts raw.githubusercontent.com && break; sleep 1; done
 curl -fsSL --retry 3 https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Linux/df6f5766361cd996b71cffb9112d888bc09e4db4/branding/packages/ayusos.asc >key.asc
 test "$(gpg --batch --with-colons --show-keys key.asc | awk -F: '$1=="fpr"&&!n++{print $10}')" = 6CE1E4751A400903E43BE89C57F5D9D9BB75A13D
-pacman-key --init
-pacman-key --populate archlinux cachyos
-pacman-key --add key.asc
-pacman-key --lsign-key 6CE1E4751A400903E43BE89C57F5D9D9BB75A13D
+timeout 120 systemctl start pacman-init.service || { journalctl -u pacman-init.service --no-pager | tail -30; false; }
+systemctl is-active pacman-init.service
+echo LIVE_KEYRING_READY
+timeout 35 pacman-key --add key.asc
+timeout 35 pacman-key --lsign-key 6CE1E4751A400903E43BE89C57F5D9D9BB75A13D
 printf 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n' >/etc/pacman.d/mirrorlist
 printf 'Server = https://mirror.cachyos.org/repo/$arch/$repo\n' >/etc/pacman.d/cachyos-mirrorlist
 cat >/tmp/original.conf <<'CONF'
@@ -82,7 +83,7 @@ echo 'Include = /etc/pacman.d/ayusos.conf' >> "$root/etc/pacman.conf"
 cp /etc/pacman.d/{mirrorlist,cachyos-mirrorlist} "$root/etc/pacman.d/"
 cp -r branding/control-center "$root/opt/lab-center"
 cp iso-guest.sh "$root/root/guest.sh"
-cp center.py wayland.sh probe.sh migrate.sh lock.sh system-flatpak.sh aur.sh gui.sh "$root/root/"
+cp menu.py desktop-probe.sh center.py wayland.sh probe.sh migrate.sh lock.sh system-flatpak.sh aur.sh gui.sh "$root/root/"
 echo 'ayus-lab' > "$root/etc/hostname"
 
 cat > "$root/etc/systemd/network/10-lab.network" <<'NET'
@@ -98,7 +99,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/bin/bash /root/guest.sh
-ExecStopPost=/usr/bin/systemctl --no-block poweroff
+ExecStopPost=/bin/bash -c 'if ! systemctl is-system-running | grep -q stopping; then systemctl --no-block poweroff; fi'
 StandardOutput=journal+console
 StandardError=journal+console
 TimeoutStartSec=15min
