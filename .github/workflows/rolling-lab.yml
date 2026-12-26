@@ -37,21 +37,44 @@ jobs:
         with:
           path: official.iso
           key: ${{ steps.iso.outputs.cache-primary-key }}
-      - uses: actions/cache/restore@v4
-        id: fixture
-        with:
-          path: fixture
-          key: aur-local-31b0c5b-${{ hashFiles('tests/rolling/fixture-build.sh') }}
-      - name: Build a loopback-only AUR test client
-        if: steps.fixture.outputs.cache-hit != 'true'
+      - name: Check provenance of fork stage
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir fixture
-          docker run --rm -v "$PWD/candidate:/candidate" -v "$PWD/fixture:/fixture" -v "$PWD/tests/rolling:/scripts:ro" cachyos/cachyos:latest bash /scripts/fixture-build.sh
-      - uses: actions/cache/save@v4
-        if: steps.fixture.outputs.cache-hit != 'true'
+          id=51946115766
+          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 31b0c5b9c97b4e965173a74d8916ceeca5fcea8c
+          gh run watch "$id" --interval 20 --exit-status
+          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .conclusion)" = success
+          for i in {1..90}; do
+            if gh run download "$id" -n software-stage -D stage; then break; fi
+            sleep 10
+          done
+          cd stage && sha256sum -c software-stage.sha256
+          truncate -s %512 software-stage.tar.gz
+      - uses: actions/cache/restore@v4
+        id: pkg
         with:
-          path: fixture
-          key: ${{ steps.fixture.outputs.cache-primary-key }}
+          path: packages
+          key: testing-31b0c5b-51946115766-${{ hashFiles('tests/rolling/testing.sh','tests/rolling/distro.diff') }}
+      - name: Build from verified stable and fork
+        if: steps.pkg.outputs.cache-hit != 'true'
+        run: |
+          git init upstream
+          git -C upstream fetch --depth=1 https://github.com/julioayusoalende-hue/AyusOS-Linux.git a6930227824adbe62e987452a10f3b6b26b524f2
+          git -C upstream checkout --detach FETCH_HEAD
+          git -C upstream apply "$PWD/tests/rolling/distro.diff"
+          mkdir packages
+          docker run --rm -v "$PWD/candidate:/candidate:ro" -v "$PWD/upstream:/src:ro" -v "$PWD/stage:/stage:ro" -v "$PWD/packages:/outputs" -v "$PWD/tests/rolling:/scripts:ro" cachyos/cachyos:latest bash /scripts/testing.sh "$GITHUB_RUN_ID$(printf '%04d' "$GITHUB_RUN_ATTEMPT")"
+      - name: Verify package files
+        run: |
+          set -o pipefail
+          (cd packages && sha256sum -c SHA256SUMS && cat SHA256SUMS metadata) | tee packages.log
+          tar -C packages -cf packages.raw .
+      - uses: actions/cache/save@v4
+        if: steps.pkg.outputs.cache-hit != 'true'
+        with:
+          path: packages
+          key: ${{ steps.pkg.outputs.cache-primary-key }}
       - name: Install isolated disk
         run: |
           exec > >(tee install.log) 2>&1
@@ -60,15 +83,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf xorriso
           mkdir lab
           cp tests/rolling/*.sh tests/rolling/*.py lab/
-          git init upstream
-          git -C upstream fetch --depth=1 https://github.com/julioayusoalende-hue/AyusOS-Linux.git a6930227824adbe62e987452a10f3b6b26b524f2
-          git -C upstream archive a6930227824adbe62e987452a10f3b6b26b524f2 branding/control-center | tar -x -C lab
-          python3 - <<'PY'
-          import runpy,pathlib
-          module=runpy.run_path('candidate/packaging/prepare-distro-integration.py')
-          p=pathlib.Path('lab/branding/control-center/main.cpp')
-          p.write_text(module['control_center'](p.read_text()))
-          PY
           xorriso -osirrox on -indev official.iso -extract /arch/boot/x86_64/vmlinuz-linux-cachyos kernel -extract /arch/boot/x86_64/initramfs-linux-cachyos.img initramfs
           uuid=$(blkid -p -s UUID -o value official.iso)
           test -n "$uuid"
@@ -105,43 +119,30 @@ jobs:
           wait "$pipe"
           tail -40 bootstrap.log
           grep -F ISO_DISK_INSTALLED bootstrap.log
-      - name: Check provenance of fork stage
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          id=51946115766
-          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 31b0c5b9c97b4e965173a74d8916ceeca5fcea8c
-          gh run watch "$id" --interval 20 --exit-status
-          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .conclusion)" = success
-          for i in {1..90}; do
-            if gh run download "$id" -n software-stage -D stage; then break; fi
-            sleep 10
-          done
-          cd stage && sha256sum -c software-stage.sha256
-          truncate -s %512 software-stage.tar.gz
       - name: Boot installed UEFI system
         run: |
           set -o pipefail
           cp /usr/share/OVMF/OVMF_VARS_4M.fd lab/vars.fd
-          (cd fixture && sha256sum -c SHA256SUMS)
-          tar -C fixture -cf aur.raw .
-          for boot in 1; do
+          for boot in 1 2; do
             sudo timeout 9m qemu-system-x86_64 -enable-kvm -cpu host -m 4608 -smp 2 -no-reboot -vga virtio -display none \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=lab/vars.fd -serial stdio -nic user,model=virtio-net-pci \
             -drive file=system.raw,format=raw,if=virtio \
             -drive file=stage/software-stage.tar.gz,format=raw,if=virtio,readonly=on \
-            -drive file=aur.raw,format=raw,if=virtio,readonly=on | tee -a serial.log
-            grep -F AUR_COMPLETE serial.log
+            -drive file=packages.raw,format=raw,if=virtio,readonly=on | tee -a serial.log
+            grep -F "BOOT_COMPLETE_$boot" serial.log
+            if [[ $boot == 1 ]]; then grep -F "Restarting system" serial.log; fi
           done
+          if grep -F 'error: command failed to execute correctly' serial.log; then exit 1; fi
+          grep -F 'ROLLBACK_PASS' serial.log
+          grep -F CUPS_RESTART_PASS serial.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: serial-iso
           path: |
+            packages.log
             provenance.log
             serial.log
             install.log
             bootstrap.log
-            fixture/client.patch
-            fixture/SHA256SUMS

@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 trap 'echo "GUEST_ERROR $LINENO"; tail -10 /run/input-log || :; journalctl -b -u polkit --no-pager | tail -15; tail -3 /home/tester/.local/state/arch-update/historial; tail -60 /run/desktop/output || true; journalctl -b -u getty@tty1 --no-pager | tail -25' ERR
 test "$(cat /etc/hostname)" = ayus-lab
-grep -q labfs=ext4 /proc/cmdline
+grep -q labfs=btrfs /proc/cmdline
 test -d /sys/firmware/efi
 echo "BOOT_ID $(cat /proc/sys/kernel/random/boot_id)"
 user() { runuser -u tester -- env HOME=/home/tester "$@"; }
@@ -10,17 +10,13 @@ if [[ ! -f /root/firstboot ]]; then
     mkdir -p /run/lab/stage
     tar -xzf /dev/vdb -C /run/lab/stage
     pacman -Syu --noconfirm
-    sha256sum /usr/bin/cachyos-pi >/root/previous-software
+    sha256sum /usr/bin/cachyos-pi /usr/bin/ayusos-control-center >/root/previous-software
     user mkdir -p /home/tester/.config/autostart /home/tester/.config/systemd/user/timers.target.wants
     user ln -sf /usr/lib/systemd/user/arch-update.timer /home/tester/.config/systemd/user/timers.target.wants/arch-update.timer
     bash /root/migrate.sh
     cmp /usr/lib/ayusos/software-operation.py /run/lab/stage/usr/lib/ayusos/software-operation.py
-    if [[ -b /dev/vdc ]]; then
-        bash /root/recipes.sh
-    else
-        user bash -ec 'cd "$HOME"; cp -r /opt/lab-center center; cd center; bash build.sh'
-        bash /root/desktop-probe.sh
-    fi
+    bash /root/desktop-probe.sh
+    bash /root/combined.sh
     cat >/home/tester/.config/autostart/lab.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -46,10 +42,6 @@ install -m600 -o tester /dev/null /run/desktop/credential
 openssl rand -hex 18 | tr -d "\n" >/run/desktop/credential
 { printf "tester:"; cat /run/desktop/credential; echo; } | chpasswd
 install -m755 /root/{center.py,wayland.sh,menu.py} /run/desktop
-if [[ -b /dev/vdc ]]; then
-    install -m755 /root/aur-login.sh /run/desktop/wayland.sh
-    install -m644 /root/aur-ui.py /run/desktop/
-fi
 mkdir -p /run/systemd/system/getty@tty1.service.d
 cat >/run/systemd/system/getty@tty1.service.d/test.conf <<'UNIT'
 [Service]
@@ -67,13 +59,6 @@ tail -n +1 -F /run/desktop/output &
 for i in {1..370}; do [[ -f /run/desktop/done ]] && break; sleep 1; done
 tail -25 /run/desktop/plasma.log || :
 cat /run/desktop/output
-if [[ -b /dev/vdc ]]; then
-    grep -Fxq AUR_QML_PASS /run/desktop/output
-    pacman -Q lab-app lab-lib
-    pacman -Dk
-    echo AUR_COMPLETE
-    exit 0
-fi
 grep -Fxq WAYLAND_PASS /run/desktop/output
 if [[ ! -f /root/firstboot ]]; then
     test "$(pacman -Q ayusos-software-probe)" = "ayusos-software-probe 2-1"
@@ -95,9 +80,11 @@ else
     loginctl terminate-user tester
     sleep 4
     sed -i '/^\[migration\]$/,+3d' /etc/pacman.conf
-    pacman -Syu --noconfirm ayusos/ayusos-apps
+    pacman -Syu --noconfirm ayusos/ayusos-apps ayusos/ayusos-control-center
     pacman -Dk
     sha256sum -c /root/previous-software
+    pacman -Q ayusos-apps ayusos-control-center | diff - /root/stable
+    snapper list
     user bash -ec 'cd "$HOME"; sha256sum -c original'
     echo ROLLBACK_PASS
     echo BOOT_COMPLETE_2

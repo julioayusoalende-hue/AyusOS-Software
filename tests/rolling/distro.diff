@@ -1,0 +1,344 @@
+--- a/tests/check-update.sh
++++ b/tests/check-update.sh
+@@ -2,12 +2,6 @@
+ set -euo pipefail
+ root=${1:-}
+ timer="$root/usr/lib/systemd/user/arch-update.timer"
+-helper="$root/usr/share/arch-update/lib/notification.sh"
+-test -x "$helper"
+-grep -Fxq 'OnStartupSec=2min' "$timer"
+-grep -Fxq 'OnUnitActiveSec=3h' "$timer"
+-grep -Fxq 'RandomizedDelaySec=0' "$timer"
+-grep -Fxq 'ExecStart=arch-update --check' "$root/usr/lib/systemd/user/arch-update.service"
+ tmpdir=$(mktemp -d)
+ trap 'rm -rf -- "$tmpdir"' EXIT
+ export tmpdir name=arch-update LANGUAGE=es_ES LANG=C XDG_DATA_HOME="$tmpdir"
+@@ -20,15 +14,6 @@
+ STUB
+ chmod +x "$tmpdir/notify-send"
+ export PATH="$tmpdir:$PATH"
+-update_number=1 last_notif_id='' "$helper"
+-grep -Fxq '1 actualización disponible' "$tmpdir/args"
+-grep -Fxq 'run=Abrir AyusOS Update' "$tmpdir/args"
+-grep -Fxq 'close=Cerrar' "$tmpdir/args"
+-grep -Fxq 'ayusos-update' "$tmpdir/args"
+-update_number=8 last_notif_id=25 "$helper"
+-grep -Fxq '8 actualizaciones disponibles' "$tmpdir/args"
+-grep -Fxq '25' "$tmpdir/args"
+-
+ hook="$root/etc/pacman.d/hooks/cachyos-reboot-required.hook"
+ reboot="$root/usr/share/libalpm/scripts/ayusos-reboot-required"
+ grep -Fxq 'Exec = /usr/share/libalpm/scripts/ayusos-reboot-required' "$hook"
+--- a/branding/control-center/main.cpp
++++ b/branding/control-center/main.cpp
+@@ -46,7 +46,7 @@
+ }
+ const QList<Tool> tools = {
+     {"Software","Instalar y quitar aplicaciones","ayusos-software","Aplicaciones",wrapper,{"software"},"/usr/bin/cachyos-pi"},
+-    {"Actualizaciones","Abrir AyusOS Update en Ghostty","ayusos-update","Aplicaciones","/usr/bin/ghostty",{"-e",wrapper,"update"},"/usr/bin/arch-update"},
++    {"Actualizaciones","Ver las actualizaciones en AyusOS Software","ayusos-update","Aplicaciones","/usr/bin/cachyos-pi",{"--updates"},"/usr/bin/cachyos-pi"},
+     {"Bienvenida","Primeros pasos y utilidades","ayusos-bienvenida","Aplicaciones",wrapper,{"bienvenida"},"/usr/bin/cachyos-hello"},
+     {"Limine Editor","Configurar el menú de arranque","limine-editor","Sistema","/usr/bin/limine-editor"},
+     {"Núcleos","Gestionar versiones de Linux","ayusos-kernel","Sistema",wrapper,{"kernel"},"/usr/bin/cachyos-kernel-manager"},
+--- a/branding/control-center/PKGBUILD
++++ b/branding/control-center/PKGBUILD
+@@ -1,6 +1,6 @@
+ pkgname=ayusos-control-center
+ pkgver=1.0.0
+-pkgrel=7
++pkgrel=8
+ pkgdesc='Centro de control de AyusOS Rolling para Plasma'
+ arch=(x86_64)
+ license=(GPL-3.0-or-later)
+@@ -50,7 +50,7 @@
+     install -Dm644 org.ayusos.controlcenter.desktop -t "$pkgdir/usr/share/applications/"
+     install -Dm644 ayusos-control-center.menu -t "$pkgdir/etc/xdg/menus/applications-merged/"
+ }
+-sha256sums=('330fc4e36c18ddbb54ee04e30395cf486a8980b934c32f7183ddb9b446c7380e'
++sha256sums=('5c77bb175e6594f547dea30fa2d7c371aebaf6e5014253418354d1e4c31c4686'
+             '0c98ffa71f13dc682a314b286b50a208bd0844608083f73fa9eac26a7bb92444'
+             'be3b510ea1b4a94b4e72801a948442e74e13353d9b05babdf4510a5222702d6e'
+             '07975ccce42c2bac5feb44e64fb57de3bf9b4c459ee0c3fe123bba02df7d4cc1'
+--- a/branding/apps/upstream.tsv
++++ b/branding/apps/upstream.tsv
+@@ -1,5 +1,4 @@
+ bienvenida|cachyos-hello|0.28.2-1|https://github.com/CachyOS/cachyos-welcome.git|c8f5ba4d09c5f0e3dff5b4bdca5ba197c554c7c0
+-software|cachyos-packageinstaller|2.0.2-1|https://github.com/CachyOS/packageinstaller.git|d8e0022942b9927421cdf04a9ab10d35dc77cb11
+-update|cachy-update|4.5.1-1|https://github.com/CachyOS/cachy-update.git|638c0267b5089b61267bea2bdfc2d6f2be98bcc5
++software|cachyos-packageinstaller|2.1.0-1|https://github.com/julioayusoalende-hue/AyusOS-Software.git|31b0c5b9c97b4e965173a74d8916ceeca5fcea8c
+ planificador|scx-manager|1.17.1-1|https://github.com/CachyOS/scx-manager.git|67cecd9ae91b1d02dc1426349ffe9f43774494e6
+ kernel|cachyos-kernel-manager|1.19.0-1|https://github.com/CachyOS/kernel-manager.git|6b4a373e6a4e7295a0803034e597c4f2a055a411
+--- a/branding/apps/resolve-upstream.sh
++++ b/branding/apps/resolve-upstream.sh
+@@ -3,6 +3,13 @@
+
+ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ while IFS='|' read -r name package baseline source revision; do
++    # AyusOS Software owns source and version selection independently.
++    if [[ $name == software ]]; then
++        [[ $package == cachyos-packageinstaller && $source == https://github.com/julioayusoalende-hue/AyusOS-Software.git ]]
++        [[ $revision =~ ^[a-f0-9]{40}$ && $baseline =~ ^([0-9]+:)?[0-9][a-zA-Z0-9._+]*-[0-9]+(\.[0-9]+)?$ ]]
++        printf '%s|%s|%s|%s|%s\n' "$name" "$package" "$baseline" "$source" "$revision"
++        continue
++    fi
+     version=$(pacman -Spdd --print-format '%v' "cachyos/$package")
+     [[ $version =~ ^([0-9]+:)?[0-9][a-zA-Z0-9._+]*-[0-9]+(\.[0-9]+)?$ ]]
+     if [[ "$version" != "$baseline" ]]; then
+--- a/branding/apps/build.sh
++++ b/branding/apps/build.sh
+@@ -14,13 +14,13 @@
+     git init "$build_root/$name"
+     git -C "$build_root/$name" fetch --depth 1 "$repository" "$revision"
+     git -C "$build_root/$name" checkout --detach FETCH_HEAD
++    [[ $(git -C "$build_root/$name" rev-parse HEAD) == "$revision" ]]
++    if [[ $name == software ]]; then
++        [[ $repository == https://github.com/julioayusoalende-hue/AyusOS-Software.git ]]
++        test -f "$build_root/software/packaging/version.tsv"
++        return
++    fi
+     local patch="$project/branding/apps/$name.patch"
+-    if [[ $name == update ]] && grep -Fq '"Arch-Update".into()' "$build_root/$name/src/tray/src/tray.rs"; then
+-        patch="$project/branding/apps/update-4.7.patch"
+-    fi
+-    if [[ $name == software && -f $build_root/$name/themes/classic.json ]]; then
+-        patch="$project/branding/apps/software-2.1.patch"
+-    fi
+     git -C "$build_root/$name" apply --check "$patch"
+     git -C "$build_root/$name" apply "$patch"
+ }
+@@ -35,28 +35,15 @@
+ git -C "$build_root/bienvenida" apply "$project/branding/apps/bienvenida-channel-check.patch"
+ git -C "$build_root/bienvenida" apply "$project/branding/apps/bienvenida-seguridad.patch"
+ git -C "$build_root/bienvenida" apply "$project/branding/apps/bienvenida-secciones.patch"
+-git -C "$build_root/software" apply "$project/branding/apps/software-icono.patch"
+
+ bash "$project/branding/apps/labels.sh" "$build_root"
+-icons="$project/archiso/airootfs/usr/local/share/icons/AyusOS/128x128/apps"
+-cp "$icons/ayusos-software.png" \
+-    "$build_root/software/icons/cachyos-pi.png"
+-cp "$icons/ayusos-software.png" \
+-    "$build_root/software/icons/cachyos-logo.png"
+-cp "$icons/ayusos-kernel.png" "$build_root/software/icons/cachyos-kernel.png"
+ meson setup "$build_root/bienvenida/build" "$build_root/bienvenida" --prefix=/usr
+ meson compile -C "$build_root/bienvenida/build"
+ cmake -S "$build_root/software" -B "$build_root/software/build" -G Ninja \
+-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF
++    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX:PATH=/usr -DCMAKE_INSTALL_LIBDIR:PATH=lib -DBUILD_TESTING=ON
+ cmake --build "$build_root/software/build" --parallel "$jobs"
+-python3 "$project/branding/apps/ayus-update/integrate.py" "$build_root/update/src"
+-manifest="$build_root/update/src/tray/Cargo.toml"
+-cargo test --locked --release --jobs "$jobs" --manifest-path "$manifest"
+-cargo build --locked --release --jobs "$jobs" --manifest-path "$manifest"
+-bash "$project/tests/ayus-update.sh"
+-for script in "$build_root/update/src/"{arch-update.sh,lib/*.sh}; do bash -n "$script"; done
+-bash -n "$build_root/update/src/lib/notification.sh"
+-
++QT_QPA_PLATFORM=offscreen ctest --test-dir "$build_root/software/build" --output-on-failure --no-tests=error
++bash "$build_root/software/packaging/stage.sh" "$build_root/software/build" "$build_root/software/stage"
+ cmake -S "$build_root/planificador" -B "$build_root/planificador/build" -G Ninja \
+     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$build_root/planificador/prefix" \
+     -DCMAKE_INSTALL_LIBDIR=lib
+--- a/branding/apps/labels.sh
++++ b/branding/apps/labels.sh
+@@ -9,7 +9,6 @@
+ sed -i 's/CachyOS default Scheduler/Default kernel scheduler/g' kernel/src/conf-window.cpp
+ sed -i '/QApplication::setApplicationName/a\    QApplication::setApplicationDisplayName("AyusOS Gestor de núcleos");' kernel/src/main.cpp
+ sed -i '/QApplication::setApplicationName/a\    QApplication::setApplicationDisplayName("AyusOS Planificador");' planificador/src/main.cpp
+-sed -i 's/Arch and CachyOS mirrors/Arch and base system mirrors/g' software/src/transaction.cpp
+ # Match the patched source strings, keeping Qt context IDs and resource paths.
+ sed -i '
+     s/Enable CachyOS config/Enable base kernel config/g
+@@ -21,15 +20,3 @@
+     s/CachyOS Configure sched-ext/AyusOS Planificador/g
+     s/CachyOS/AyusOS/g
+ ' kernel/lang/*.ts planificador/lang/*.ts
+-sed -i '
+-    /<name>SourceBadge<\/name>/,/<\/context>/s/>CachyOS</>Base repository</g
+-    s/Optimised packages from the CachyOS and Arch repositories, plus the AUR when you want it\./Optimised packages from the base system and Arch repositories, plus the AUR./g
+-    s/Arch and CachyOS mirrors/Arch and base system mirrors/g
+-    s/If CachyOS published/If the base distribution published/g
+-    s/Arch y CachyOS/Arch y del sistema base/g
+-    s/repositorios de CachyOS y Arch/repositorios del sistema base y de Arch/g
+-    s/Si CachyOS publicó/Si la distribución base publicó/g
+-    s/Instalador de paquetes de CachyOS/AyusOS Software/g
+-    s/CachyOS/AyusOS/g
+-' software/i18n/*.ts
+-sed -i 's@<translation>Base repository</translation>@<translation>Repositorio base</translation>@g' software/i18n/*_es.ts
+--- a/branding/packages/PKGBUILD
++++ b/branding/packages/PKGBUILD
+@@ -10,11 +10,11 @@
+ package_ayusos-apps() {
+     pkgdesc='Aplicaciones de AyusOS Rolling Release'
+     mapfile -t depends < "$AYUSOS_PACKAGE_STAGE/apps.depends"
+-    depends+=(ayusos-branding "ayusos-control-center>=1.0.0-7" libnotify)
++    depends+=(ayusos-branding "ayusos-control-center>=1.0.0-8" libnotify)
+     mapfile -t optdepends < "$AYUSOS_PACKAGE_STAGE/apps.optdepends"
+     mapfile -t provides < "$AYUSOS_PACKAGE_STAGE/apps.provides"
+     mapfile -t replaces < "$AYUSOS_PACKAGE_STAGE/apps.replaces"
+-    conflicts=("${replaces[@]}" arch-update)
++    conflicts=("${replaces[@]}" arch-update cachy-update)
+     cp -a --no-preserve=ownership -- "$AYUSOS_PACKAGE_STAGE/apps/." "$pkgdir/"
+ }
+
+--- a/branding/packages/build.sh
++++ b/branding/packages/build.sh
+@@ -24,7 +24,30 @@
+ }
+ install -d "$apps" "$output"
+
++software_stage="$builds/software/stage"
++software_metadata="$builds/software/stage.runtime.tsv"
++software_version="$builds/software/stage.version.tsv"
++test -d "$software_stage/usr"
++test -f "$software_metadata"
++test -f "$software_version"
++software_dep_re='^[a-zA-Z0-9@._+<>=:-]+$'
+ while IFS='|' read -r name package version source revision; do
++    if [[ $name == software ]]; then
++        [[ $package == cachyos-packageinstaller && $source == https://github.com/julioayusoalende-hue/AyusOS-Software.git ]]
++        grep -Fxq "compatible-upstream|$version" "$software_version"
++        [[ $(git -C "$builds/software" rev-parse HEAD) == "$revision" ]]
++        while IFS='|' read -r kind dependency; do
++            case "$kind" in
++                '#'*) continue ;;
++                depend) [[ $dependency =~ $software_dep_re ]]; printf '%s\n' "$dependency" >> "$stage/apps.depends" ;;
++                optdepend) [[ "$dependency" == *': '* && "$dependency" != *$'\r'* ]]; printf '%s\n' "$dependency" >> "$stage/apps.optdepends" ;;
++                *) printf 'Metadato de software inválido: %s\n' "$kind" >&2; exit 1 ;;
++            esac
++        done < "$software_metadata"
++        printf '%s=%s\n' "$package" "$version" >> "$stage/apps.provides"
++        printf '%s\n' "$package" >> "$stage/apps.replaces"
++        continue
++    fi
+     found=false
+     for archive in "$cache/$package-"*.pkg.tar.zst; do
+         [[ -f "$archive" ]] || continue
+@@ -50,26 +73,30 @@
+ sort -u -o "$stage/apps.optdepends" "$stage/apps.optdepends"
+
+ install -m755 "$builds/bienvenida/build/src/cachyos-hello" "$apps/usr/bin/cachyos-hello"
+-install -m755 "$builds/software/build/cachyos-pi" "$apps/usr/bin/cachyos-pi"
+-install -m755 "$builds/software/build/cachyos-pi-scan" "$apps/usr/bin/cachyos-pi-scan"
+-install -m755 "$builds/software/build/cachyos-pi-helper" "$apps/usr/lib/cachyos-pi/cachyos-pi-helper"
+-install -m755 "$builds/update/src/tray/target/release/arch-update-tray" "$apps/usr/lib/arch-update/arch-update-tray"
+-install -m755 "$builds/update/src/arch-update.sh" "$apps/usr/bin/arch-update"
+-sed -i '/^\s*source ".*full_upgrade[.]sh"$/i\    /usr/lib/ayusos-control-center/doctor.py check || exit 1' "$apps/usr/bin/arch-update"
+-[[ $(grep -Fc "/doctor.py check" "$apps/usr/bin/arch-update") -ge 1 ]]
+-sed -i 's/^_name="Arch-Update"$/_name="AyusOS Update"/' "$apps/usr/bin/arch-update"
+-install -m644 -t "$apps/usr/share/arch-update/lib" "$builds/update/src/lib/"*.sh
+-install -m644 "$builds/update/src/lib/review.py" "$apps/usr/share/arch-update/lib/"
++# Transfer only the fork's independently compiled files. A conflict with
++# other app payloads is a release blocker, never an overwrite.
++find "$software_stage" -mindepth 1 -print0 > "$stage/software-files"
++while IFS= read -r -d '' entry; do
++    relative=${entry#"$software_stage/"}
++    [[ "$relative" == usr || "$relative" == usr/* ]]
++    if [[ -d "$entry" && ! -L "$entry" ]]; then
++        [[ ! -L "$apps/$relative" ]]
++        if [[ -e "$apps/$relative" ]]; then [[ -d "$apps/$relative" ]]; fi
++        continue
++    fi
++    [[ -f "$entry" || -L "$entry" ]]
++    if [[ -e "$apps/$relative" || -L "$apps/$relative" ]]; then
++        printf 'Colisión del staging de AyusOS Software: %s\n' "$relative" >&2
++        exit 1
++    fi
++done < "$stage/software-files"
++cp -a -- "$software_stage/usr/." "$apps/usr/"
+ install -Dm755 "$project/branding/packages/reconcile-mirrors.py" "$apps/usr/lib/ayusos/reconcile-mirrors.py"
+ install -Dm755 "$project/branding/packages/resolve-config.py" "$apps/usr/lib/ayusos/resolve-config.py"
+ install -Dm644 "$project/branding/packages/zz-ayusos-safe-revisions.hook" "$apps/usr/share/libalpm/hooks/zz-ayusos-safe-revisions.hook"
+ install -Dm644 "$project/branding/packages/zz-ayusos-mirror-revisions.hook" "$apps/usr/share/libalpm/hooks/zz-ayusos-mirror-revisions.hook"
+-install -d "$apps/usr/share/locale/es/LC_MESSAGES"
+-msgfmt -o "$apps/usr/share/locale/es/LC_MESSAGES/Arch-Update.mo" "$builds/update/po/es.po"
+-# systemd-run executes the notification helper directly, unlike sourced libraries.
+-chmod 755 "$apps/usr/share/arch-update/lib/notification.sh"
+ install -Dm644 "$project/branding/packages/ayusos-update-pending.svg" "$apps/usr/share/icons/hicolor/scalable/apps/ayusospending.svg"
+-install -Dm644 "$project/branding/packages/arch-update.timer" "$apps/usr/lib/systemd/user/arch-update.timer"
++bash "$builds/software/packaging/install-updater.sh" "$apps"
+ hooks_version=$(pacman -Spdd --print-format %v cachyos/cachyos-hooks)
+ bash "$project/branding/packages/reboot.sh" "$apps" "$cache/cachyos-hooks-$hooks_version-any.pkg.tar.zst"
+ install -m755 "$builds/kernel/build/cachyos-kernel-manager" "$apps/usr/bin/cachyos-kernel-manager"
+@@ -89,7 +116,6 @@
+     brand_launcher "$apps/usr/share/applications/$desktop.desktop" "$name" "$icon"
+ done <<'DESKTOPS'
+ cachyos-hello|AyusOS Bienvenida|ayusos-bienvenida
+-cachyos-pi|AyusOS Software|ayusos-software
+ arch-update|AyusOS Update|ayusos-update
+ arch-update-tray|AyusOS Update (bandeja)|ayusos-update
+ org.cachyos.KernelManager|AyusOS Gestor de núcleos|ayusos-kernel
+--- a/branding/packages/labels.sh
++++ b/branding/packages/labels.sh
+@@ -3,19 +3,21 @@
+ cd "${1:?}"
+ project=https://github.com/julioayusoalende-hue/AyusOS-Rolling
+ # Preserve Exec, D-Bus identifiers, Polkit action IDs and authentication rules.
++other_desktops=()
++for file in usr/share/applications/*.desktop; do
++    [[ $file == usr/share/applications/cachyos-pi.desktop ]] || other_desktops+=("$file")
++done
++other_policies=()
++for file in usr/share/polkit-1/actions/org.cachyos.*.policy; do
++    [[ $file == usr/share/polkit-1/actions/org.cachyos.cachyos-pi.policy ]] || other_policies+=("$file")
++done
+ sed -Ei '/^(Name|Comment|GenericName|Keywords)(\[[^]]+\])?=/ {
+     s/Cachy[- ]Update/AyusOS Update/Ig
+     s/CachyOS/AyusOS/Ig
+-}' usr/share/applications/*.desktop etc/xdg/autostart/arch-update-tray.desktop etc/skel/.config/autostart/cachyos-hello.desktop
++}' "${other_desktops[@]}" etc/xdg/autostart/arch-update-tray.desktop etc/skel/.config/autostart/cachyos-hello.desktop
+ sed -Ei "s@<vendor>.*</vendor>@<vendor>AyusOS</vendor>@
+     s@<vendor_url>.*</vendor_url>@<vendor_url>$project</vendor_url>@
+     s@<icon_name>cachyos-pi</icon_name>@<icon_name>ayusos-software</icon_name>@
+-    s@<icon_name>cachyos-kernel-manager</icon_name>@<icon_name>ayusos-kernel</icon_name>@" usr/share/polkit-1/actions/org.cachyos.*.policy
+-sed -Ei "s@(<name[^>]*>)[^<]*CachyOS[^<]*(</name>)@\\1AyusOS Software\\2@
+-    s@CachyOS and Arch repositories@base system and Arch repositories@
+-    s@for CachyOS@for AyusOS@
+-    s@https://github.com/CachyOS/packageinstaller@$project@g
+-    /<developer /,/<\\/developer>/s@<name>AyusOS Software</name>@<name>AyusOS</name>@
+-    s@<developer id=\\\"org.cachyos\\\">@<developer id=\\\"org.ayusos\\\">@" usr/share/metainfo/org.cachyos.cachyos-pi.metainfo.xml
++    s@<icon_name>cachyos-kernel-manager</icon_name>@<icon_name>ayusos-kernel</icon_name>@" "${other_policies[@]}"
+ sed -i 's/--app-name=CachyOS /--app-name=AyusOS /' usr/share/cachyos-hello/scripts/terminal-helper usr/lib/cachyos-kernel-manager/terminal-helper
+ sed -i 's@^Exec=/usr/bin/cachyos-hello@Exec=/usr/local/bin/ayusos-app bienvenida@' etc/skel/.config/autostart/cachyos-hello.desktop
+--- a/branding/packages/workflow.yml
++++ b/branding/packages/workflow.yml
+@@ -29,7 +29,7 @@
+           pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
+           pacman-key --lsign-key F3B607488DB35A47
+           sed -i '/^\[core\]$/i[cachyos]\nServer = https://mirror.cachyos.org/repo/$arch/$repo\n' /etc/pacman.conf
+-          pacman -Syu --noconfirm --needed git rust meson clang gtk3 fastfetch cmake ninja qt6-declarative qt6-tools appstream-qt vulkan-headers imagemagick polkit-qt6 ttf-dejavu kiconthemes patchelf
++          pacman -Syu --noconfirm --needed git rust meson clang gtk3 fastfetch cmake ninja qt6-declarative qt6-tools flatpak appstream-qt qt6-svg pacman-contrib vulkan-headers imagemagick polkit-qt6 ttf-dejavu kiconthemes patchelf
+
+       - uses: actions/checkout@v6
+         with:
+@@ -51,7 +51,7 @@
+               printf '%s\n' "$source_sha"
+               cat upstream.tsv
+               pacman -Spdd --print-format "%n %v" cachyos/cachyos-hooks
+-              pacman -Q pacman glibc glib2 qt6-base qt6-declarative appstream-qt rust
++              pacman -Q pacman glibc glib2 qt6-base qt6-declarative appstream-qt flatpak rust
+               printf 'gtk3 %s\n' "$(pkg-config --modversion gtk+-3.0)"
+           } > candidate/input.lock
+           previous='https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Rolling/pacman-repo/x86_64/input.lock'
+@@ -69,7 +69,7 @@
+           chown -R builder:builder source candidate
+           install -d -o builder -g builder /tmp/ayusos-apps /tmp/ayusos-debian
+           manifest="$GITHUB_WORKSPACE/upstream.tsv"
+-          mapfile -t upstream_packages < <(awk -F'|' '{ print "cachyos/" $2 }' "$manifest")
++          mapfile -t upstream_packages < <(awk -F'|' '$1 != "software" { print "cachyos/" $2 }' "$manifest")
+           pacman -Swdd --noconfirm "${upstream_packages[@]}" cachyos/cachyos-hooks
+           runuser -u builder -- git -C /tmp/ayusos-debian init -q
+           runuser -u builder -- git -C /tmp/ayusos-debian fetch --quiet --depth 1 \
+@@ -90,7 +90,12 @@
+           install -d -m755 /usr/share/doc /usr/share/man
+           pacman -U --noconfirm candidate/*.pkg.tar.zst
+           bash source/tests/check-update.sh
+-          bash source/tests/check-tray.sh
++          test -x /usr/lib/ayusos/software-check.py
++          test ! -e /usr/share/arch-update/lib/check_updates.sh
++          test "$(readlink -f /usr/lib/arch-update/arch-update-tray)" = /usr/bin/ayusos-software-tray
++          grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' /usr/share/applications/arch-update.desktop
++          grep -Fxq 'ExecStart=/usr/bin/python3 -I /usr/lib/ayusos/software-check.py' /usr/lib/systemd/user/arch-update.service
++          grep -Fxq 'Unit=ayusos-software-check.service' /usr/lib/systemd/user/arch-update.timer
+           python3 source/tests/check-labels.py
+           pacman -Qkk ayusos-apps
+           test "$(pacman -Qoq /usr/bin/cachyos-hello /usr/bin/cachyos-pi /usr/lib/arch-update/arch-update-tray \

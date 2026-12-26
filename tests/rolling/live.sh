@@ -46,7 +46,7 @@ parted -s /dev/vda mklabel gpt mkpart ESP fat32 1MiB 1025MiB set 1 esp on mkpart
 udevadm settle
 loop=/dev/vda
 root=/mnt/rolling
-fs=ext4
+fs=btrfs
 loader=grub
 flags=
 mkdir -p "$root"
@@ -83,9 +83,8 @@ install -Dm644 "$root/usr/lib/ayusos-control-center/ayusos.conf" "$root/etc/pacm
 cp /tmp/original.conf "$root/etc/pacman.conf"
 echo 'Include = /etc/pacman.d/ayusos.conf' >> "$root/etc/pacman.conf"
 cp /etc/pacman.d/{mirrorlist,cachyos-mirrorlist} "$root/etc/pacman.d/"
-cp -r branding/control-center "$root/opt/lab-center"
 cp iso-guest.sh "$root/root/guest.sh"
-cp aur-login.sh aur-ui.py local-rpc.py recipes.sh menu.py desktop-probe.sh center.py wayland.sh probe.sh migrate.sh lock.sh system-flatpak.sh aur.sh gui.sh "$root/root/"
+cp combined.sh aur-login.sh aur-ui.py local-rpc.py recipes.sh menu.py desktop-probe.sh center.py wayland.sh probe.sh migrate.sh lock.sh system-flatpak.sh aur.sh gui.sh "$root/root/"
 echo 'ayus-lab' > "$root/etc/hostname"
 
 cat > "$root/etc/systemd/network/10-lab.network" <<'NET'

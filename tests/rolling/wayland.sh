@@ -39,13 +39,14 @@ if [[ $(cat /opt/ayusos-test/value) == 1 ]]; then
 import json
 r=json.load(open('/run/desktop/report'))
 assert [x[0] for x in r['repository_plan']['plan'][3]]==['ayusos-software-probe']
-assert not r['repository_plan']['removals'] and not r['flatpak_plan']['operations']
+assert not r['repository_plan']['removals'] and r['flatpak_plan']['operations']==2, r['flatpak_plan']
+assert sorted(x['scope'].split(':')[0] for x in r['flatpak_plan']['scopes'] if len(x['plan'][3])==1)==['system','user']
 print(r['arch_news']['digest'])
 CHECK
 )
     python3 -I /usr/lib/ayusos/software-preflight.py --ack-news "$digest"
 fi
-QT_QPA_PLATFORM=wayland "$HOME/center/ayusos-control-center" &
+QT_QPA_PLATFORM=wayland /usr/bin/ayusos-control-center &
 sleep 6
 timeout 60 python /run/desktop/center.py center
 for i in {1..20}; do
@@ -89,6 +90,10 @@ if [[ $(cat /opt/ayusos-test/value) == 1 ]]; then
 fi
 test "$(cat /opt/ayusos-test/value)" = 2
 grep -q ' verificado$' .local/state/arch-update/historial
+for scope in user system; do
+    test "$(flatpak --"$scope" info --show-commit org.ayusos.PlanApp)" = "$(cat /probe/expected)"
+    echo "FLATPAK_PASS $scope $(cat /probe/expected)"
+done
 echo WAYLAND_PASS
 if grep -q UPDATE_ACTION_RETURNED /run/desktop/output; then
     touch /run/desktop/done
