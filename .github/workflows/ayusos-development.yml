@@ -2,7 +2,7 @@ name: AyusOS development (test only)
 
 on:
   push:
-    branches: [ayusos-development, ci/ayusos-native-update]
+    branches: [ayusos-development, ci/ayusos-native-update, feature/optional-restart]
   pull_request:
     branches: [ayusos-development]
   workflow_dispatch:

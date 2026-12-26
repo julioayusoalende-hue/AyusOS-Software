@@ -10,6 +10,23 @@ import restart as r
 
 
 class Restart(unittest.TestCase):
+    def test_instance(self):
+        before = ['invocation','42','/usr/bin/cupsd','cups.service',1,2,3]
+        after = before[:5]+[9,10]
+        for other in (before, ['different']+after[1:], after[:1]+['43']+after[2:]):
+            self.assertFalse(r.affected({'cups.service':before},{'cups.service':other}))
+        self.assertEqual(r.affected({'cups.service':before},{'cups.service':after}),{'cups.service':after})
+        with patch('restart.inventory',return_value={'cups.service':after}):
+            with self.assertRaises(ValueError):
+                r.stale('cups.service',r.identity(before))
+            with self.assertRaises(ValueError):
+                r.stale('dbus.service',r.identity(after))
+
+    def test_reboot_withdrawn(self):
+        with patch('restart.reboot_needed',return_value=False):
+            self.assertEqual(r.main('recommended'),5)
+            self.run.assert_not_called()
+
     def setup_patch(self, *args, **kwargs):
         p = patch(*args, **kwargs)
         self.addCleanup(p.stop)

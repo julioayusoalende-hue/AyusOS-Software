@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <QComboBox>
 #include <QApplication>
 #include <QFile>
 #include <QIcon>
@@ -15,9 +21,77 @@
 
 using namespace Qt::StringLiterals;
 
+static int review(bool automatic) {
+    const auto helper=u"/usr/lib/ayusos/software-restart"_s;
+    auto warning=[] {
+        QMessageBox::warning(nullptr,u"AyusOS Software"_s,
+            u"No se pudo confirmar la operación. Revisa el estado desde la bandeja cuando termine cualquier actualización o mantenimiento."_s);
+        return 1;
+    };
+    QProcess probe;
+    probe.start(helper,{u"pending"_s});
+    if (!probe.waitForFinished(15000) || probe.exitStatus()!=QProcess::NormalExit || probe.exitCode()) return warning();
+    const auto actions=QString::fromUtf8(probe.readAllStandardOutput()).split(u'\n',Qt::SkipEmptyParts);
+    if (actions.isEmpty() && !automatic)
+        QMessageBox::information(nullptr,u"AyusOS Software"_s,u"No hay avisos guardados vigentes. Puedes revisar otros servicios desde la bandeja."_s);
+    if (actions.isEmpty()) return 0;
+    QDialog box;
+    box.setWindowTitle(u"AyusOS Software · Reinicios pendientes"_s);
+    auto* layout=new QVBoxLayout(&box);
+    auto label=[&](const QString& text) {
+        auto* item=new QLabel(text,&box);
+        item->setTextFormat(Qt::PlainText);
+        item->setWordWrap(true);
+        layout->addWidget(item);
+    };
+    const bool reboot=actions.contains(u"recommended"_s);
+    if (reboot) label(u"Se recomienda reiniciar el equipo. Guarda tu trabajo antes de cerrar la sesión. El reinicio completo incluye los servicios."_s);
+    auto* choices=new QComboBox(&box);
+    QStringList manual;
+    for (const auto& action:actions) {
+        if (action.startsWith(u"manual:")) manual.append(action.mid(7));
+        else if (action.startsWith(u"cups.service:") || action.startsWith(u"colord.service:") || action.startsWith(u"avahi-daemon.service:"))
+            choices->addItem(action.section(u':',0,0), action);
+        else if (action!=u"recommended") return warning();
+    }
+    if (!manual.isEmpty()) label(u"Servicios actualizados que requieren revisión manual por seguridad: %1"_s.arg(manual.join(u", "_s)));
+    if (choices->count()) {
+        label(u"Puedes reiniciar solo un servicio cuyo ejecutable cambió. Su uso se interrumpirá. Espera a que terminen los trabajos activos."_s);
+        layout->addWidget(choices);
+    } else choices->hide();
+    label(u"Puedes volver desde la bandeja en «Reinicios pendientes»."_s);
+    auto* buttons=new QDialogButtonBox(&box);
+    layout->addWidget(buttons);
+    QString selected;
+    auto* later=buttons->addButton(u"Más tarde"_s,QDialogButtonBox::RejectRole);
+    QObject::connect(later,&QPushButton::clicked,&box,&QDialog::reject);
+    if (reboot) {
+        auto* now=buttons->addButton(u"Reiniciar ahora"_s,QDialogButtonBox::ActionRole);
+        now->setAutoDefault(false);
+        QObject::connect(now,&QPushButton::clicked,&box,[&] {selected=u"recommended"_s; box.accept();});
+    }
+    if (choices->count()) {
+        auto* service=buttons->addButton(u"Reiniciar servicio"_s,QDialogButtonBox::ActionRole);
+        service->setAutoDefault(false);
+        QObject::connect(service,&QPushButton::clicked,&box,[&] {selected=choices->currentData().toString(); box.accept();});
+    }
+    later->setDefault(true);
+    later->setFocus();
+    box.resize(520,box.sizeHint().height());
+    if (box.exec()!=QDialog::Accepted || selected.isEmpty()) return 0;
+    const int rc=QProcess::execute(helper,{selected});
+    if (rc && rc!=126) return warning();
+    return 0;
+}
+
 int main(int argc,char** argv) {
     QApplication app(argc,argv);
     app.setQuitOnLastWindowClosed(false);
+    if (app.arguments().contains(u"--after-update"_s) || app.arguments().contains(u"--review"_s)) {
+        QLockFile reviewLock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)+u"/ayusos-restart-review.lock"_s);
+        if (!reviewLock.tryLock()) return 1;
+        return review(app.arguments().contains(u"--after-update"_s));
+    }
     QLockFile lock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)+u"/ayusos-software-tray.lock"_s);
     if (!lock.tryLock()) return 0;
     QMenu menu;
@@ -39,11 +113,15 @@ int main(int argc,char** argv) {
     });
     QProcess operation, probe;
     const auto helper=u"/usr/lib/ayusos/software-restart"_s;
+    auto* reminders=menu.addAction(u"Reinicios pendientes…"_s,&app,[] {
+        QProcess::startDetached(u"/usr/bin/ayusos-software-tray"_s,{u"--review"_s});
+    });
     auto* inspect=menu.addAction(u"Revisar servicios…"_s);
     auto* reboot=menu.addAction(u"Reiniciar el equipo…"_s);
     QString pending;
     bool engaged=false;
     auto enable=[&](bool ready) {
+        reminders->setEnabled(ready);
         inspect->setEnabled(ready);
         reboot->setEnabled(ready);
     };

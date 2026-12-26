@@ -2,6 +2,11 @@
 """Tray action guard. The privileged entry accepts only fixed operations."""
 from contextlib import contextmanager, ExitStack
 import fcntl
+import hashlib
+import json
+import re
+import runpy
+import tempfile
 import os
 from pathlib import Path
 import stat
@@ -70,7 +75,90 @@ def guard():
         os.close(root)
 
 
+def inventory():
+    # Compare actual running instances across the verified native transaction.
+    # Do not rely on package labels or guess by matching unit names.
+    lines = read(SYSTEM, "show", "--no-pager",
+                 "-p", "Id,Names,ActiveState,MainPID,InvocationID,ExecStart", "--", "*.service")
+    result = {}
+    for block in "\n".join(lines).split("\n\n"):
+        fields = dict(s.split("=", 1) for s in block.splitlines() if "=" in s)
+        name = fields.get("Id","")
+        if fields.get("ActiveState") != "active" or fields.get("MainPID","0") == "0":
+            continue
+        match = re.match(r"\{ path=(/usr/(?:s?bin|lib)/[\w./+-]+) ;", fields.get("ExecStart",""))
+        if not match or not fields.get("InvocationID") or not re.fullmatch(r"[\w@.-]+\.service", name):
+            continue
+        path = Path(match[1])
+        try:
+            meta = path.stat()
+            if meta.st_uid or meta.st_mode & 0o022 or not stat.S_ISREG(meta.st_mode):
+                continue
+            result[name] = [fields["InvocationID"], fields["MainPID"], str(path),
+                            fields.get("Names"), meta.st_dev, meta.st_ino, meta.st_ctime_ns]
+        except FileNotFoundError:
+            continue
+    return result
+
+
+def affected(before, after):
+    return {key: value for key, value in after.items()
+            if key in before and value[:4] == before[key][:4] and value[4:6] != before[key][4:6]}
+
+
+def identity(row):
+    return hashlib.sha256(json.dumps(row).encode()).hexdigest()
+
+
+def reboot_needed():
+    return runpy.run_path("/usr/lib/ayusos/software-postflight.py")["reboot_check"]()["state"] == "attention"
+
+
+def recommendations(directory, previous):
+    current = inventory()
+    rows = affected(previous, current)
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    try:
+        old = pending(directory, current)
+        rows.update(old["services"])
+    except FileNotFoundError:
+        pass
+    data = dict(boot=boot, services=rows, reboot=reboot_needed())
+    with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as out:
+        json.dump(data, out)
+    os.replace(out.name, directory/"reinicios.json")
+    return bool(rows or data["reboot"])
+
+
+def pending(directory, current=None):
+    fd = os.open(directory/"reinicios.json", os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as f:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > 131072:
+            raise ValueError("report")
+        data = json.loads(f.read(131073))
+    if data["boot"] != Path("/proc/sys/kernel/random/boot_id").read_text().strip():
+        return dict(services={}, reboot=False)
+    if current is None:
+        current = inventory()
+    return dict(services={k:v for k,v in current.items() if data["services"].get(k)==v},
+                reboot=data["reboot"] is True and reboot_needed())
+
+
+def stale(name, token):
+    row = inventory().get(name)
+    if name not in ALLOWED or not row or row[3]!=name or identity(row)!=token:
+        raise ValueError("service changed")
+    # A privileged read confirms the old executable really is still mapped.
+    old = os.stat("/proc/"+row[1]+"/exe")
+    if (old.st_dev, old.st_ino)==tuple(row[4:6]):
+        raise ValueError("already current")
+
+
 def privileged(action):
+    action, sep, token = action.partition(":")
+    if sep and action not in ALLOWED:
+        raise ValueError("action")
     if action == "inspect":
         command = ["/usr/bin/checkservices", "-F", "-P", "-R", "-L", "-S"]
     elif action in ALLOWED:
@@ -85,7 +173,14 @@ def privileged(action):
     if sys.stdin.buffer.readline(4) != b"go\n":
         return 126
     idle()
-    return subprocess.run(command, env=ENV, stdin=subprocess.DEVNULL).returncode
+    if sep:
+        stale(action, token)
+    rc = subprocess.run(command, env=ENV, stdin=subprocess.DEVNULL).returncode
+    if sep and not rc:
+        new = inventory().get(action)
+        if not new or identity(new)==token:
+            return 5
+    return rc
 
 
 def main(action):
@@ -94,13 +189,26 @@ def main(action):
     with guard():
         if action == "probe":
             return 0
-        if action == "reboot":
+        if action == "pending":
+            directory = Path(os.environ.get("XDG_STATE_HOME") or Path.home()/".local/state")/"arch-update"
+            try:
+                data = pending(directory)
+            except FileNotFoundError:
+                return 0
+            if data["reboot"]:
+                print("recommended")
+            for name, row in data["services"].items():
+                print(name+":"+identity(row) if name in ALLOWED and row[3]==name else "manual:"+name)
+            return 0
+        if action == "recommended" and not reboot_needed():
+            return 5
+        if action in ("reboot","recommended"):
             # The tray already confirmed. No interactive authentication under lock.
             return subprocess.run(["/usr/bin/busctl", "--system", "--allow-interactive-authorization=no",
                 "call", "org.freedesktop.login1", "/org/freedesktop/login1",
                 "org.freedesktop.login1.Manager", "Reboot", "b", "false"],
                 stdin=subprocess.DEVNULL, timeout=15).returncode
-    if action not in (*ALLOWED, "inspect"):
+    if action != "inspect" and action.partition(":")[0] not in ALLOWED:
         return 5
     with subprocess.Popen(["/usr/bin/pkexec", SELF, action], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE) as child:

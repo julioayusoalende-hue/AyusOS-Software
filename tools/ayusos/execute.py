@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import stat
 import subprocess
 import sys
@@ -129,6 +130,13 @@ def main(tokens):
         files.callback(os.close, lock)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         identity = hashlib.sha256(":".join(tokens).encode()).hexdigest()
+        hints = None
+        if tokens[0] != "-":
+            try:
+                hints = runpy.run_path(LIB+"software-restart")
+                previous = hints["inventory"]()
+            except Exception:
+                hints = None
         applied = False
         success = False
         try:
@@ -149,9 +157,17 @@ def main(tokens):
                     print("No se pudo guardar el historial.", file=sys.stderr)
                     if applied:
                         raise
+        offer = False
+        if success and tokens[0] != "-":
+            try:
+                if hints is None:
+                    raise ValueError("diagnostic")
+                offer = hints["recommendations"](directory, previous)
+            except Exception:
+                print("Revisión de reinicios sin confirmar. Consulta la bandeja.", file=sys.stderr)
     if not success:
         return 5
-    print(json.dumps({"protocol": 1, "state": "applied", "id": identity}))
+    print(json.dumps({"protocol": 1, "state": "applied", "id": identity, "offer": offer}))
     return 0
 
 

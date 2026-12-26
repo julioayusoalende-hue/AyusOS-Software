@@ -444,6 +444,7 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
     connect(process, &QProcess::finished, this, [this, process](int exitCode, QProcess::ExitStatus status) {
         process->deleteLater();
         m_process = nullptr;
+        bool offer=false;
         if (m_nativeFlatpak) {
             const auto data=process->readAllStandardOutput();
             if (m_nativeOutput.size()+data.size()>32768) m_nativeOverflow=true;
@@ -453,12 +454,14 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
                 && result.value(u"state"_s).toString()==u"applied"_s
                 && result.value(u"id"_s).toString()==m_nativeId;
             if (!confirmed) exitCode=5;
+            offer=confirmed && exitCode==0 && status==QProcess::NormalExit && result.value(u"offer"_s).toBool();
             if (exitCode==0 && status==QProcess::NormalExit) appendLog(tr("Actualización comprobada.")+u'\n');
             else appendLog(tr("No se pudo confirmar la actualización. Se comprobará el estado de nuevo.")+u'\n');
         } else {
             appendLog(m_decoder(process->readAllStandardOutput()));
         }
         onRunFinished(exitCode, status);
+        if (offer) QProcess::startDetached(u"/usr/bin/ayusos-software-tray"_s,{u"--after-update"_s});
     });
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart && process == m_process) {
