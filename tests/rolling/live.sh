@@ -65,7 +65,7 @@ mount "${loop}1" "$root/boot"
 echo PACSTRAP_START
 pacstrap -C /etc/pacman.conf "$root" base base-devel linux mkinitcpio btrfs-progs e2fsprogs sudo snapper snap-pac \
     ayusos-branding ayusos-control-center ayusos-apps cachyos-keyring "$loader" \
-    polkit-kde-agent python-gobject at-spi2-core cups plasma-desktop plasma-workspace kwin mesa xorg-xwayland archlinux-contrib git paru ostree xdotool imagemagick tesseract tesseract-data-eng polkit-gnome qt6-base qt6-declarative qt6-svg appstream-qt flatpak pacman-contrib xorg-server-xvfb xorg-xauth ttf-dejavu
+    ydotool polkit-kde-agent python-gobject at-spi2-core cups plasma-desktop plasma-workspace kwin mesa xorg-xwayland archlinux-contrib git paru ostree xdotool imagemagick tesseract tesseract-data-eng polkit-gnome qt6-base qt6-declarative qt6-svg appstream-qt flatpak pacman-contrib xorg-server-xvfb xorg-xauth ttf-dejavu
 # The builder has no udev database for loop partitions. Read the on-disk
 # UUIDs directly and never copy host device names into an installed guest.
 esp_uuid=$(blkid -p -s UUID -o value "${loop}1")

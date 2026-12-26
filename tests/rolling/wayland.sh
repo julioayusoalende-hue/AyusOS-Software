@@ -3,6 +3,8 @@ set -Eeuo pipefail
 trap 'echo "WAYLAND_ERROR $LINENO"' ERR
 cd /run/desktop
 exec >output 2>&1
+export YDOTOOL_SOCKET=/run/lab-input
+systemctl --user status plasma-polkit-agent.service --no-pager || :
 trap 'touch /run/desktop/done' EXIT
 echo "$XDG_SESSION_TYPE $WAYLAND_DISPLAY"
 test "$XDG_SESSION_TYPE" = wayland
@@ -58,6 +60,8 @@ if [[ $(cat /opt/ayusos-test/value) == 1 ]]; then
         if grep -q ' verificado$' .local/state/arch-update/historial; then break; fi
         sleep 1
     done
+    test "$(cat /opt/ayusos-test/value)" = 2
+    grep " verificado$" .local/state/arch-update/historial
     echo UPDATE_ACTION_RETURNED
     previous=$(systemctl show cups.service -p InvocationID --value)
     test -n "$previous"

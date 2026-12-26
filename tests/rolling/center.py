@@ -1,5 +1,5 @@
 """Use Qt accessibility actions from inside the disposable Wayland desktop."""
-import gi,os,sys,time
+import gi,os,sys,time,subprocess
 from pathlib import Path
 gi.require_version("Atspi","2.0")
 from gi.repository import Atspi
@@ -34,25 +34,29 @@ for attempt in range(40):
             print("Accessible application",name,flush=True)
             seen.add(name)
         pid=app.get_process_id()
-        try:
-            exe=Path(os.readlink(f"/proc/{pid}/exe")).name
-        except OSError:
-            continue
         if mode=="auth":
-            if exe!="polkit-kde-authentication-agent-1":
+            if name!="polkit-kde-authentication-agent-1":
+                continue
+            unit=subprocess.check_output(["systemctl","--user","show","plasma-polkit-agent.service","-p","MainPID","--value"],text=True)
+            if int(unit)!=pid:
+                print("AUTH_PID_MISMATCH",unit.strip(),pid,flush=True)
                 continue
             nodes=list(visit(app))
             fields=[n for n in nodes if n.get_role()==Atspi.Role.PASSWORD_TEXT]
             buttons=[n for n in nodes if (n.get_name() or "").replace("&","") in ("Authenticate","OK","Autenticar","Aceptar","Unlock","Authorize")]
             if attempt in (5,15,30):
                 print("POLKIT",len(fields),[(n.get_role_name(), n.get_name()) for n in nodes if n.get_role()==Atspi.Role.PUSH_BUTTON],flush=True)
-            if len(fields)==1 and buttons:
-                assert fields[0].get_editable_text_iface().set_text_contents(Path("/run/desktop/credential").read_text())
-                time.sleep(.4)
-                if any(press(n) for n in buttons):
-                    print("POLKIT_SUBMITTED",pid)
-                    sys.exit(0)
-                sys.exit(1)
+            if len(fields)==1 and fields[0].get_state_set().contains(Atspi.StateType.FOCUSED):
+                print("POLKIT_FOCUSED",pid,flush=True)
+                subprocess.run(["ydotool","type","--file","/run/desktop/credential"],check=True)
+                time.sleep(.3)
+                subprocess.run(["ydotool","key","28:1","28:0"],check=True)
+                print("POLKIT_SUBMITTED",pid)
+                sys.exit(0)
+            continue
+        try:
+            exe=Path(os.readlink(f"/proc/{pid}/exe")).name
+        except OSError:
             continue
         if exe!={"center":"ayusos-control-center","update":"cachyos-pi","confirm":"ayusos-software-tray"}[mode]:
             continue

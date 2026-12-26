@@ -1,6 +1,6 @@
 #!/bin/bash
 set -Eeuo pipefail
-trap 'echo "GUEST_ERROR $LINENO"; tail -60 /run/desktop/output || true; journalctl -b -u getty@tty1 --no-pager | tail -25' ERR
+trap 'echo "GUEST_ERROR $LINENO"; tail -10 /run/input-log || :; journalctl -b -u polkit --no-pager | tail -15; tail -60 /run/desktop/output || true; journalctl -b -u getty@tty1 --no-pager | tail -25' ERR
 test "$(cat /etc/hostname)" = ayus-lab
 grep -q labfs=ext4 /proc/cmdline
 test -d /sys/firmware/efi
@@ -36,6 +36,8 @@ fi
 systemctl is-enabled --global arch-update.timer || :
 install -d -o tester -g tester /run/desktop
 systemctl start cups.service
+modprobe uinput
+ydotoold --socket-path=/run/lab-input --socket-own="$(id -u tester):$(id -g tester)" --socket-perm=0600 >/run/input-log 2>&1 &
 install -m600 -o tester /dev/null /run/desktop/credential
 openssl rand -hex 18 | tr -d "\n" >/run/desktop/credential
 { printf "tester:"; cat /run/desktop/credential; echo; } | chpasswd
