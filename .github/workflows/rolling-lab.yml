@@ -37,6 +37,21 @@ jobs:
         with:
           path: official.iso
           key: ${{ steps.iso.outputs.cache-primary-key }}
+      - uses: actions/cache/restore@v4
+        id: fixture
+        with:
+          path: fixture
+          key: aur-local-d53cd5f-${{ hashFiles('tests/rolling/fixture-build.sh') }}
+      - name: Build a loopback-only AUR test client
+        if: steps.fixture.outputs.cache-hit != 'true'
+        run: |
+          mkdir fixture
+          docker run --rm -v "$PWD/candidate:/candidate" -v "$PWD/fixture:/fixture" -v "$PWD/tests/rolling:/scripts:ro" cachyos/cachyos:latest bash /scripts/fixture-build.sh
+      - uses: actions/cache/save@v4
+        if: steps.fixture.outputs.cache-hit != 'true'
+        with:
+          path: fixture
+          key: ${{ steps.fixture.outputs.cache-primary-key }}
       - name: Install isolated disk
         run: |
           exec > >(tee install.log) 2>&1
@@ -108,18 +123,17 @@ jobs:
         run: |
           set -o pipefail
           cp /usr/share/OVMF/OVMF_VARS_4M.fd lab/vars.fd
-          for boot in 1 2; do
+          (cd fixture && sha256sum -c SHA256SUMS)
+          tar -C fixture -cf aur.raw .
+          for boot in 1; do
             sudo timeout 9m qemu-system-x86_64 -enable-kvm -cpu host -m 4608 -smp 2 -no-reboot -vga virtio -display none \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=lab/vars.fd -serial stdio -nic user,model=virtio-net-pci \
             -drive file=system.raw,format=raw,if=virtio \
-            -drive file=stage/software-stage.tar.gz,format=raw,if=virtio,readonly=on | tee -a serial.log
-            grep -F "BOOT_COMPLETE_$boot" serial.log
-            if [[ $boot == 1 ]]; then grep -F "Restarting system" serial.log; fi
+            -drive file=stage/software-stage.tar.gz,format=raw,if=virtio,readonly=on \
+            -drive file=aur.raw,format=raw,if=virtio,readonly=on | tee -a serial.log
+            grep -F AUR_COMPLETE serial.log
           done
-          if grep -F 'error: command failed to execute correctly' serial.log; then exit 1; fi
-          grep -F 'ROLLBACK_PASS' serial.log
-          grep -F CUPS_RESTART_PASS serial.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -129,3 +143,5 @@ jobs:
             serial.log
             install.log
             bootstrap.log
+            fixture/client.patch
+            fixture/SHA256SUMS

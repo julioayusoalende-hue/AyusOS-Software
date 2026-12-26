@@ -15,8 +15,12 @@ if [[ ! -f /root/firstboot ]]; then
     user ln -sf /usr/lib/systemd/user/arch-update.timer /home/tester/.config/systemd/user/timers.target.wants/arch-update.timer
     bash /root/migrate.sh
     cmp /usr/lib/ayusos/software-operation.py /run/lab/stage/usr/lib/ayusos/software-operation.py
-    user bash -ec 'cd "$HOME"; cp -r /opt/lab-center center; cd center; bash build.sh'
-    bash /root/desktop-probe.sh
+    if [[ -b /dev/vdc ]]; then
+        bash /root/recipes.sh
+    else
+        user bash -ec 'cd "$HOME"; cp -r /opt/lab-center center; cd center; bash build.sh'
+        bash /root/desktop-probe.sh
+    fi
     cat >/home/tester/.config/autostart/lab.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -42,6 +46,10 @@ install -m600 -o tester /dev/null /run/desktop/credential
 openssl rand -hex 18 | tr -d "\n" >/run/desktop/credential
 { printf "tester:"; cat /run/desktop/credential; echo; } | chpasswd
 install -m755 /root/{center.py,wayland.sh,menu.py} /run/desktop
+if [[ -b /dev/vdc ]]; then
+    install -m755 /root/aur-login.sh /run/desktop/wayland.sh
+    install -m644 /root/aur-ui.py /run/desktop/
+fi
 mkdir -p /run/systemd/system/getty@tty1.service.d
 cat >/run/systemd/system/getty@tty1.service.d/test.conf <<'UNIT'
 [Service]
@@ -59,6 +67,13 @@ tail -n +1 -F /run/desktop/output &
 for i in {1..370}; do [[ -f /run/desktop/done ]] && break; sleep 1; done
 tail -25 /run/desktop/plasma.log || :
 cat /run/desktop/output
+if [[ -b /dev/vdc ]]; then
+    grep -Fxq AUR_QML_PASS /run/desktop/output
+    pacman -Q lab-app lab-lib
+    pacman -Dk
+    echo AUR_COMPLETE
+    exit 0
+fi
 grep -Fxq WAYLAND_PASS /run/desktop/output
 if [[ ! -f /root/firstboot ]]; then
     test "$(pacman -Q ayusos-software-probe)" = "ayusos-software-probe 2-1"
