@@ -31,6 +31,7 @@ ldd /usr/bin/cachyos-pi | tee /tmp/linked
 if grep -q 'not found' /tmp/linked; then exit 1; fi
 as_user() { runuser -u tester -- env HOME=/home/tester "$@"; }
 as_user mkdir -p /home/tester/.local/state/arch-update
+as_user env HOME=/home/tester python3 -I /usr/lib/ayusos/software-review.py /home/tester/.local/state/arch-update
 as_user /usr/bin/python3 -I /usr/lib/ayusos/software-update-status.py
 as_user env QT_QUICK_BACKEND=software xvfb-run -a bash -ec '
   /usr/bin/cachyos-pi --updates &
