@@ -20,7 +20,7 @@ rows=[subprocess.check_output(["pacman","-Q",o["Name"]],text=True).strip()+" -> 
 print("LOCAL_RPC_STATUS",rows)
 runpy.run_path("/usr/lib/ayusos/software-check.py")["publish"](home/".local/state/arch-update",home/".config/arch-update/arch-update.conf",lambda _:dict(packages=[],aur=rows,flatpak=[]))
 CHECK
-QT_QPA_PLATFORM=wayland /opt/fixture/cachyos-pi --updates >client.log 2>&1 &
+LANGUAGE=es_ES LANG=es_ES.UTF-8 LC_ALL=es_ES.UTF-8 QT_QPA_PLATFORM=wayland /opt/fixture/cachyos-pi --updates >client.log 2>&1 &
 sleep 6
 timeout 170 python3 aur-ui.py
 test -e /home/tester/recipes/lab-app/PKGBUILD

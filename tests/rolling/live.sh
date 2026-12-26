@@ -110,6 +110,8 @@ WantedBy=multi-user.target
 UNIT
 arch-chroot "$root" bash -e <<'CHROOT'
 useradd -m -G wheel -s /bin/bash tester
+sed -i "s/^#es_ES.UTF-8 UTF-8/es_ES.UTF-8 UTF-8/" /etc/locale.gen
+locale-gen
 systemctl enable systemd-networkd systemd-resolved lab.service
 mkdir -p /etc/mkinitcpio.conf.d
 echo 'MODULES+=(virtio_pci virtio_blk virtio_net virtio_gpu btrfs ext4 vfat nls_cp437 nls_ascii)' >/etc/mkinitcpio.conf.d/lab.conf

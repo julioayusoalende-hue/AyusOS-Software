@@ -5,7 +5,7 @@ cd /candidate
 sed -i '/^\[options\]/a DisableSandboxNetwork' /etc/pacman.conf
 pacman -Syu --noconfirm --needed base-devel cmake ninja git pkgconf python qt6-base qt6-declarative qt6-svg qt6-tools appstream-qt pacman pacman-contrib gnupg flatpak ostree elfutils vulkan-headers
 git config --global --add safe.directory /candidate
-test "$(git rev-parse HEAD)" = d53cd5fd754ec3cec3e7a5ce08939f8d80d418d9
+test "$(git rev-parse HEAD)" = 31b0c5b9c97b4e965173a74d8916ceeca5fcea8c
 test -z "$(git status --porcelain)"
 # Only this throwaway client points at the guest's loopback RPC and Git.
 # No DNS overrides, extra CAs or changes to the signed package.

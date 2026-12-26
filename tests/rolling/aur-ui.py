@@ -50,7 +50,7 @@ def click(prefix,expected=0):
                     print("UI",text,flush=True)
                 if not text.startswith(prefix) or not node.get_state_set().contains(Atspi.StateType.ENABLED):
                     continue
-                if prefix in ("Install","AUR") and text!=prefix:
+                if prefix in ("Instalar","AUR") and text!=prefix:
                     continue
                 action=node.get_action_iface()
                 print("TARGET",text,node.get_role_name(),[action.get_action_name(k) for k in range(action.get_n_actions())] if action else [],flush=True)
@@ -70,9 +70,9 @@ def click(prefix,expected=0):
     raise SystemExit("Missing QML action "+prefix)
 
 click("Revisar recetas de AUR")
-click("Review and update all")
-click("I have read",1)
-click("Next package",1)
-click("I have read",2)
-click("Build and update 2",2)
-click("Install",2)
+click("Revisar y actualizar todo")
+click("He leído los cambios y confío en ellos",1)
+click("Siguiente paquete",1)
+click("He leído los cambios y confío en ellos",2)
+click("Compilar y actualizar 2",2)
+click("Instalar",2)

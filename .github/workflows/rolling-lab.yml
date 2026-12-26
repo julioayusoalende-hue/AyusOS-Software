@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: d53cd5fd754ec3cec3e7a5ce08939f8d80d418d9
+          ref: 31b0c5b9c97b4e965173a74d8916ceeca5fcea8c
           path: candidate
           persist-credentials: false
       - uses: actions/cache/restore@v4
@@ -41,7 +41,7 @@ jobs:
         id: fixture
         with:
           path: fixture
-          key: aur-local-d53cd5f-${{ hashFiles('tests/rolling/fixture-build.sh') }}
+          key: aur-local-31b0c5b-${{ hashFiles('tests/rolling/fixture-build.sh') }}
       - name: Build a loopback-only AUR test client
         if: steps.fixture.outputs.cache-hit != 'true'
         run: |
@@ -109,8 +109,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=51915181577
-          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = d53cd5fd754ec3cec3e7a5ce08939f8d80d418d9
+          id=51946115766
+          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 31b0c5b9c97b4e965173a74d8916ceeca5fcea8c
           gh run watch "$id" --interval 20 --exit-status
           test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .conclusion)" = success
           for i in {1..90}; do
