@@ -62,8 +62,8 @@ jobs:
           truncate -s %512 bootstrap.raw
           truncate -s 24G system.raw
           set -o pipefail
-          sudo timeout 17m qemu-system-x86_64 -pidfile live.pid -fw_cfg name=opt/io.systemd.credentials/systemd.extra-unit.live-bootstrap.service,file=tests/rolling/live-bootstrap.service -enable-kvm -cpu host -m 6400 -smp 3 -no-reboot -display none -serial stdio -nic user,model=virtio-net-pci \
-            -kernel kernel -initrd initramfs -append "archisobasedir=arch archisosearchuuid=$uuid cow_spacesize=4G copytoram=n console=ttyS0 ayus_iso_lab systemd.wants=live-bootstrap.service systemd.show_status=yes" \
+          sudo timeout 17m qemu-system-x86_64 -pidfile live.pid -fw_cfg name=opt/io.systemd.credentials/systemd.extra-unit.b.service,file=tests/rolling/live-bootstrap.service -enable-kvm -cpu host -m 6400 -smp 3 -no-reboot -display none -serial stdio -nic user,model=virtio-net-pci \
+            -kernel kernel -initrd initramfs -append "archisobasedir=arch archisosearchuuid=$uuid cow_spacesize=4G copytoram=n console=ttyS0 ayus_iso_lab systemd.wants=b.service systemd.show_status=yes" \
             -drive file=system.raw,format=raw,if=virtio -drive file=bootstrap.raw,format=raw,if=virtio,readonly=on \
             -drive file=data.raw,format=raw,if=virtio,readonly=on -cdrom official.iso 2>&1 | tee serial.log &
           pipe=$!
