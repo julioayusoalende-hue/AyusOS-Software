@@ -24,6 +24,12 @@ official=6CE1E4751A400903E43BE89C57F5D9D9BB75A13D
 test "$(gpg --show-keys --with-colons "$root/ayusos.asc" | awk -F: '$1=="fpr"&&!n++{print $10}')" = "$official"
 pacman-key --add "$root/ayusos.asc"
 pacman-key --lsign-key "$official"
+# Consume the exact public signed repository via Git objects, avoiding transient raw HTTP 503s.
+git init -q "$root/public"
+git -C "$root/public" fetch -q --depth 1 https://github.com/julioayusoalende-hue/AyusOS-Rolling.git b99b5aa77ec118379e7b40af91f58c89c949ea85
+test "$(git -C "$root/public" rev-parse FETCH_HEAD:x86_64)" = db96d6f288ec1119a4d4e2aeff3abe904de866c4
+git -C "$root/public" archive FETCH_HEAD x86_64 | tar -xf - -C "$root"
+(cd "$root/x86_64"; sha256sum -c five.sha256)
 gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'Disposable upstream fixture <fixture@example.invalid>' ed25519 sign 1d
 key=$(gpg --batch --with-colons --list-secret-keys fixture@example.invalid | awk -F: '$1=="fpr"&&!n++{print $10}')
 gpg --export "$key" > "$root/lab.gpg"
@@ -39,7 +45,7 @@ pacman-key --lsign-key "$key"
 awk -v root="$root" '
   !done && /^\[[^]]+\]$/ && $0!="[options]" {
     print "[migration]\nSigLevel = PackageRequired DatabaseRequired TrustedOnly\nServer = file://" root "/candidate\n"
-    print "[ayusos-testing]\nSigLevel = PackageRequired DatabaseRequired TrustedOnly\nServer = https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Rolling/b99b5aa77ec118379e7b40af91f58c89c949ea85/$arch\n"
+    print "[ayusos-testing]\nSigLevel = PackageRequired DatabaseRequired TrustedOnly\nServer = file://" root "/x86_64\n"
     done=1
   } {print}
   END { if (!done) exit 1 }
