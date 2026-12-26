@@ -52,6 +52,7 @@ install -m600 -o tester /dev/null /run/flat-test/credential
 openssl rand -hex 18 | tr -d '\n' >/run/flat-test/credential
 { printf 'tester:'; cat /run/flat-test/credential; echo; } | chpasswd
 install -m755 /root/gui.sh /run/flat-test/gui.sh
+install -m755 /root/aur.sh /run/flat-test/aur.sh
 cat > /home/tester/.bash_profile <<'LOGIN'
 if [[ $(tty) == /dev/tty1 ]]; then
     exec >/run/flat-test/output 2>&1
@@ -87,6 +88,7 @@ for i in {1..225}; do [[ -e /run/flat-test/done ]] && break; sleep 1; done
 journalctl -b -u flatpak-system-helper -u getty@tty1 --no-pager | tail -24
 cat /run/flat-test/output
 grep -Fxq GRAPHICAL_PACMAN_AUTH_PASS /run/flat-test/output
+grep -q "^PARU_DEPENDENCY_PASS" /run/flat-test/output
 grep -Fxq SYSTEM_FLATPAK_CONFIRMED /run/flat-test/output
 test "$(flatpak --system info --show-commit org.ayusos.PlanApp)" = "$expected"
 echo "SYSTEM_FLATPAK_SIGNED_PASS $expected"

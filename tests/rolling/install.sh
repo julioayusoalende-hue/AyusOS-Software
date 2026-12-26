@@ -44,7 +44,7 @@ mkdir "$root/boot"
 mount "${loop}p1" "$root/boot"
 pacstrap -C /etc/pacman.conf "$root" base base-devel linux mkinitcpio btrfs-progs e2fsprogs sudo snapper snap-pac \
     ayusos-branding ayusos-control-center ayusos-apps cachyos-keyring "$loader" \
-    ostree xdotool imagemagick tesseract tesseract-data-eng polkit-gnome qt6-base qt6-declarative qt6-svg appstream-qt flatpak pacman-contrib xorg-server-xvfb xorg-xauth ttf-dejavu
+    plasma-desktop plasma-workspace kwin mesa xorg-xwayland archlinux-contrib git paru ostree xdotool imagemagick tesseract tesseract-data-eng polkit-gnome qt6-base qt6-declarative qt6-svg appstream-qt flatpak pacman-contrib xorg-server-xvfb xorg-xauth ttf-dejavu
 # The builder has no udev database for loop partitions. Read the on-disk
 # UUIDs directly and never copy host device names into an installed guest.
 esp_uuid=$(blkid -p -s UUID -o value "${loop}p1")
@@ -62,8 +62,9 @@ install -Dm644 "$root/usr/lib/ayusos-control-center/ayusos.conf" "$root/etc/pacm
 cp /tmp/original.conf "$root/etc/pacman.conf"
 echo 'Include = /etc/pacman.d/ayusos.conf' >> "$root/etc/pacman.conf"
 cp /etc/pacman.d/{mirrorlist,cachyos-mirrorlist} "$root/etc/pacman.d/"
+cp -r branding/control-center "$root/opt/lab-center"
 cp guest.sh "$root/root/"
-cp probe.sh migrate.sh lock.sh system-flatpak.sh gui.sh "$root/root/"
+cp probe.sh migrate.sh lock.sh system-flatpak.sh aur.sh gui.sh "$root/root/"
 echo 'ayus-lab' > "$root/etc/hostname"
 
 cat > "$root/etc/systemd/network/10-lab.network" <<'NET'

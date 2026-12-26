@@ -9,7 +9,15 @@ cd /run/flat-test
 mkdir -p "$HOME/.config/arch-update"
 printf 'NoAUR\nNoNotification\nUpdateCheckTimeout = 120\n' >"$HOME/.config/arch-update/arch-update.conf"
 sha256sum "$HOME/.config/arch-update/arch-update.conf" >prefs
+test ! -e /usr/share/arch-update/lib/check_updates.sh
+systemctl --user start arch-update.timer
+systemctl --user is-active arch-update.timer
+systemctl --user start ayusos-software-check.service || { journalctl --user -u ayusos-software-check.service; exit 1; }
+systemctl --user stop arch-update.timer
 /usr/bin/arch-update --check
+echo TIMER_CHECK_PASS
+"$HOME/center/ayusos-control-center" --self-test
+echo CONTROL_CENTER_QML_PASS
 /usr/bin/python3 -I /usr/lib/ayusos/software-update-status.py | tee tray
 grep -Fq ayusos-software-probe tray
 # A dedicated, disposable profile. No real user's reviewed records are used.
@@ -29,11 +37,30 @@ agent=$(pacman -Qlq polkit-gnome | grep '/polkit-gnome-authentication-agent-1$')
 test -x "$agent"
 "$agent" >agent.log 2>&1 &
 agent_pid=$!
-/usr/bin/cachyos-pi --updates >gui.log 2>&1 &
-app=$!
+export XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true LIBGL_ALWAYS_SOFTWARE=1
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP QT_QPA_PLATFORM QT_QUICK_BACKEND
+kded6 >kded.log 2>&1 &
+plasmashell --replace >plasma.log 2>&1 &
+shell_pid=$!
+watcher() { busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems; }
+for i in {1..30}; do watcher 2>/dev/null && break; sleep 1; done
+kill -0 "$shell_pid" || { tail -25 plasma.log; exit 1; }
+watcher
+/usr/bin/arch-update --tray >gui.log 2>&1 &
+tray_pid=$!
+for i in {1..25}; do
+    bus=$(busctl --user --no-pager list | awk -v pid="$tray_pid" '$2==pid && /^org.kde.StatusNotifierItem-/{print $1}')
+    if [[ $bus ]] && watcher | grep -F "$bus/"; then break; fi
+    sleep 1
+done
+busctl --user list | grep -E 'StatusNotifier|ayusos' || :
+watcher | grep -F "$bus/StatusNotifierItem"
+test -n "$bus"
+busctl --user call "$bus" /StatusNotifierItem org.kde.StatusNotifierItem Activate ii 0 0
+echo PLASMA_TRAY_ACTIVATE_PASS
 cleanup() {
     cat agent.log gui.log
-    kill "$app" "$agent_pid" 2>/dev/null || true
+    kill "$tray_pid" "$shell_pid" "$agent_pid" 2>/dev/null || true
 }
 trap cleanup EXIT
 wid=$(timeout 20s xdotool search --sync --onlyvisible --name '^AyusOS Software$' | head -1)
@@ -66,6 +93,7 @@ for i in {1..80}; do
     if [[ $(cat /opt/ayusos-test/value) == 3 ]] && grep -qs ' verificado$' "$state/historial"; then
         sha256sum -c prefs
         echo GRAPHICAL_PACMAN_AUTH_PASS
+        /run/flat-test/aur.sh "$agent_pid"
         exit 0
     fi
 done

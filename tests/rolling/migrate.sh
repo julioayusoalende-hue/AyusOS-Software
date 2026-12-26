@@ -42,12 +42,8 @@ unlink payload/.PKGINFO
 unlink payload/.MTREE
 unlink payload/.BUILDINFO
 cp -a /run/lab/stage/usr/. payload/usr/
-tray=payload/usr/share/applications/arch-update.desktop
-sed -i '/^\[Desktop Entry\]$/,/^\[/ { s|^Exec=.*|Exec=/usr/bin/cachyos-pi --updates|; s|^Terminal=.*|Terminal=false|; }' "$tray"
-grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' "$tray"
-file=payload/usr/share/arch-update/lib/check_updates.sh
-test "$(grep -c 'flatpak remote-ls --updates --cached --columns=' "$file")" = 2
-sed -i 's/flatpak remote-ls --updates --cached --columns=/flatpak remote-ls --updates --columns=/g' "$file"
+mv payload/usr/share/arch-update/lib ../legacy-unused
+bash "$PWD/payload/usr/share/ayusos-software/install-updater.sh" "$PWD/payload"
 as_user makepkg --cleanbuild --noconfirm
 cp ayusos-apps-*.pkg.tar.zst /migration/
 cd /migration
@@ -67,3 +63,6 @@ pacman -Qo /usr/lib/ayusos/software-commit
 cmp /usr/bin/cachyos-pi /run/lab/stage/usr/bin/cachyos-pi
 as_user bash -ec 'cd "$HOME"; sha256sum -c original'
 echo SIGNED_MIGRATION_DATA_PASS
+test ! -e /usr/share/arch-update/lib/check_updates.sh
+test "$(readlink -f /usr/lib/arch-update/arch-update-tray)" = /usr/bin/ayusos-software-tray
+echo NATIVE_PACKAGE_PASS
