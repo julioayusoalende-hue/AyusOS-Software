@@ -66,6 +66,8 @@ for attempt in range(40):
                 print("CONTROL",label,flush=True)
             if label.replace("&","") not in {"center":["Actualizaciones"],"update":["Actualizar todo"],"confirm":["Yes","Sí"]}[mode]:
                 continue
+            if mode=="update" and (attempt<7 or not node.get_state_set().contains(Atspi.StateType.SHOWING)):
+                continue
             if node.get_state_set().contains(Atspi.StateType.ENABLED) and press(node):
                 print("ACTION",exe,label,flush=True)
                 sys.exit(0)
