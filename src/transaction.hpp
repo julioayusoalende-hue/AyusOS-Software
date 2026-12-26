@@ -5,6 +5,7 @@
 #include <functional>
 #include <QPointer>
 #include <QProcess>
+#include <QFile>
 #include <QStringDecoder>
 #include <QStringListModel>
 #include <QtQml/qqmlregistration.h>
@@ -162,6 +163,7 @@ class Transaction : public QObject {
     bool usesHelper() const;
 
     QPointer<QProcess> m_process;  ///< released, never destroyed, while it runs
+    QFile m_operationLock;
     State m_state = Idle;
     Kind m_kind   = Install;
     QStringList m_targets;

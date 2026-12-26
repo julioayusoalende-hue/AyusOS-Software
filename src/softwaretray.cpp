@@ -7,8 +7,7 @@
 #include <QLockFile>
 #include <QMenu>
 #include <QMessageBox>
-#include <QRegularExpression>
-#include <QSet>
+#include <QInputDialog>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QSystemTrayIcon>
@@ -38,52 +37,84 @@ int main(int argc,char** argv) {
     menu.addAction(u"Centro de Control"_s,&app,[] {
         QProcess::startDetached(u"/usr/bin/ayusos-control-center"_s,QStringList{});
     });
-    QProcess services;
+    QProcess operation, probe;
+    const auto helper=u"/usr/lib/ayusos/software-restart"_s;
     auto* inspect=menu.addAction(u"Revisar servicios…"_s);
-    QObject::connect(inspect,&QAction::triggered,&app,[&] {
-        if (!QFile::exists(u"/usr/bin/checkservices"_s)) {
-            tray.showMessage(u"AyusOS Software"_s,u"Se necesita archlinux-contrib para revisar servicios."_s);
-            return;
-        }
-        inspect->setEnabled(false);
-        services.start(u"/usr/bin/pkexec"_s,{u"/usr/bin/checkservices"_s,u"-F"_s,u"-P"_s,u"-R"_s,u"-L"_s,u"-S"_s});
+    auto* reboot=menu.addAction(u"Reiniciar el equipo…"_s);
+    QString pending;
+    bool engaged=false;
+    auto enable=[&](bool ready) {
+        inspect->setEnabled(ready);
+        reboot->setEnabled(ready);
+    };
+    enable(false);
+    auto available=[&] {
+        return !engaged && checker.state()==QProcess::NotRunning && operation.state()==QProcess::NotRunning;
+    };
+    auto updateActions=[&] {
+        enable(false);
+        if (available() && probe.state()==QProcess::NotRunning)
+            probe.start(helper,{u"probe"_s});
+    };
+    QObject::connect(&probe,&QProcess::finished,&app,[&](int code,QProcess::ExitStatus status) {
+        enable(available() && status==QProcess::NormalExit && code==0);
     });
-    QObject::connect(&services,&QProcess::errorOccurred,&app,[&] { inspect->setEnabled(true); });
-    QObject::connect(&services,&QProcess::finished,&app,[&](int rc,QProcess::ExitStatus exit) {
-        inspect->setEnabled(true);
-        const auto output=services.readAllStandardOutput();
-        const auto error=services.readAllStandardError();
-        if (exit!=QProcess::NormalExit || rc!=0 || !error.trimmed().isEmpty() || output.size()>16384) {
-            tray.showMessage(u"AyusOS Software"_s,u"No se pudo completar la revisión de servicios."_s);
-            return;
-        }
-        const QRegularExpression pattern(u"^[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,200}\\.service$"_s);
-        const QRegularExpression protectedUnit(u"^(display-manager|gdm|plasmalogin|sddm|lightdm|lxdm|slim|xdm|greetd|nodm|ly|lemurs|dbus|systemd.*|user@.*|NetworkManager|sshd)\\.service$"_s);
-        QSet<QString> shown;
-        for (auto line:QString::fromUtf8(output).split(u'\n',Qt::SkipEmptyParts)) {
-            line=line.trimmed();
-            if (line.startsWith(u"'"_s) && line.endsWith(u"'"_s)) line=line.mid(1,line.size()-2);
-            if (!pattern.match(line).hasMatch() || protectedUnit.match(line).hasMatch() || shown.contains(line)) continue;
-            shown.insert(line);
-            if (QMessageBox::question(nullptr,u"Reiniciar servicio"_s,
-                u"¿Reiniciar ahora %1? Puede interrumpir el servicio."_s.arg(line),
-                QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes) {
-                auto* restart=new QProcess(&app);
-                QObject::connect(restart,&QProcess::finished,&app,[&,restart](int code,QProcess::ExitStatus result) {
-                    if (code!=0 || result!=QProcess::NormalExit)
-                        tray.showMessage(u"AyusOS Software"_s,u"No se pudo confirmar el reinicio del servicio."_s);
-                    restart->deleteLater();
-                });
-                restart->start(u"/usr/bin/systemctl"_s,{u"try-restart"_s,u"--"_s,line});
+    QObject::connect(&menu,&QMenu::aboutToShow,&app,updateActions);
+    QObject::connect(&checker,&QProcess::stateChanged,&app,updateActions);
+    auto finish=[&] {
+        engaged=false;
+        pending.clear();
+        updateActions();
+    };
+    auto fail=[&] {
+        tray.showMessage(u"AyusOS Software"_s,u"Operación sin confirmar. Comprueba que no haya actualizaciones ni mantenimiento en curso."_s);
+        finish();
+    };
+    auto begin=[&](const QString& action) {
+        if (!available()) return;
+        engaged=true;
+        enable(false);
+        pending=action;
+        operation.start(helper,{u"probe"_s});
+    };
+    QObject::connect(inspect,&QAction::triggered,&app,[&] { begin(u"inspect"_s); });
+    QObject::connect(reboot,&QAction::triggered,&app,[&] { begin(u"reboot"_s); });
+    QObject::connect(&operation,&QProcess::errorOccurred,&app,[&](QProcess::ProcessError error) {
+        if (error==QProcess::FailedToStart) fail();
+    });
+    QObject::connect(&operation,&QProcess::finished,&app,[&](int rc,QProcess::ExitStatus status) {
+        const auto output=operation.readAllStandardOutput();
+        const auto error=operation.readAllStandardError();
+        if (status==QProcess::NormalExit && rc==126) return finish();
+        if (status!=QProcess::NormalExit || rc || !error.trimmed().isEmpty() || output.size()>16384)
+            return fail();
+        const auto action=operation.arguments().first();
+        if (action==u"inspect") {
+            QStringList choices;
+            for (auto line:QString::fromUtf8(output).split(u'\n',Qt::SkipEmptyParts)) {
+                line=line.trimmed();
+                if (line.startsWith(u'\'') && line.endsWith(u'\'')) line=line.mid(1,line.size()-2);
+                if (line==u"cups.service" || line==u"colord.service" || line==u"avahi-daemon.service")
+                    choices.append(line);
             }
-        }
-        if (shown.isEmpty()) tray.showMessage(u"AyusOS Software"_s,u"No se identificaron servicios que se puedan reiniciar aquí."_s);
+            choices.removeDuplicates();
+            if (choices.isEmpty()) {
+                tray.showMessage(u"AyusOS Software"_s,u"No se encontraron servicios que se puedan reiniciar aquí."_s);
+                return finish();
+            }
+            bool ok=false;
+            pending=QInputDialog::getItem(nullptr,u"Reiniciar servicio"_s,
+                u"Elige un servicio para reiniciarlo. Puede interrumpirse su uso."_s,choices,0,false,&ok);
+            if (!ok) return finish();
+        } else if (action==u"probe") {
+            if (pending==u"reboot" && QMessageBox::question(nullptr,u"Reiniciar el equipo"_s,
+                u"¿Reiniciar ahora? Guarda antes tu trabajo. Se cerrará la sesión."_s,
+                QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return finish();
+        } else return finish();
+        if (checker.state()!=QProcess::NotRunning) return fail();
+        operation.start(helper,{pending});
     });
-    menu.addAction(u"Reiniciar el equipo…"_s,&app,[] {
-        // Open Plasma's confirmation dialog. Never issue a direct reboot.
-        QProcess::startDetached(u"/usr/bin/busctl"_s,{u"--user"_s,u"call"_s,u"org.kde.LogoutPrompt"_s,
-            u"/LogoutPrompt"_s,u"org.kde.LogoutPrompt"_s,u"promptReboot"_s});
-    });
+    updateActions();
     menu.addAction(u"Salir"_s,&app,&QApplication::quit);
     tray.setContextMenu(&menu);
     QObject::connect(&tray,&QSystemTrayIcon::activated,&app,[&](auto reason) {
@@ -122,6 +153,7 @@ int main(int argc,char** argv) {
     QObject::connect(&reader,&QProcess::errorOccurred,&app,[&] { render({}); });
     QTimer timer;
     QObject::connect(&timer,&QTimer::timeout,&app,refresh);
+    QObject::connect(&timer,&QTimer::timeout,&app,[&] { if (menu.isVisible()) updateActions(); });
     timer.start(10000);
     render({});
     refresh();

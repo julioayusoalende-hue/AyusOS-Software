@@ -5,6 +5,11 @@
 #include "qt_utils.hpp"
 
 #include <QClipboard>
+#include <QDir>
+#include <QStandardPaths>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -477,6 +482,21 @@ void Transaction::confirm() {
             return;
         }
     }
+    // Include AUR builds and non-native actions even before pacman takes db.lck.
+    const auto path=QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)+u"/arch-update"_s;
+    if (QDir().mkpath(path)) {
+        const auto filename=QFile::encodeName(path+u"/operation.lock"_s);
+        const int fd=::open(filename.constData(),O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
+        struct stat st{};
+        if (fd>=0 && !(::fstat(fd,&st)==0 && S_ISREG(st.st_mode) && st.st_nlink==1
+            && st.st_uid==::getuid() && !(st.st_mode&0022) && ::flock(fd,LOCK_EX|LOCK_NB)==0
+            && m_operationLock.open(fd,QIODevice::ReadWrite,QFileDevice::AutoCloseHandle))) ::close(fd);
+    }
+    if (!m_operationLock.isOpen()) {
+        m_planError=tr("Hay otra operación en curso o no se pudo comprobar el bloqueo.");
+        emit planChanged();
+        return;
+    }
     setState(Running);
     if (m_nativeFlatpak) appendLog(tr("Actualizando los componentes revisados…")+u'\n');
     else appendLog(u"$ %1 %2\n"_s.arg(m_program, m_args.join(u' ')));
@@ -510,6 +530,7 @@ void Transaction::onRunFinished(int exitCode, QProcess::ExitStatus status) {
 }
 
 void Transaction::finish(bool success) {
+    m_operationLock.close();
     if (!success && m_cleaning && m_kind == Install) {
         m_failureReason = tr("Packages were installed, but the optional add-ons could not be marked as dependencies.");
     }
