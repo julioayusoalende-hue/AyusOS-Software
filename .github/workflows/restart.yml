@@ -1,0 +1,127 @@
+name: Reinicio opcional en Wayland
+on:
+  push:
+    branches: [ci/restart-wayland]
+permissions:
+  contents: read
+  actions: read
+concurrency: restart-wayland
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: julioayusoalende-hue/AyusOS-Linux
+          ref: ac75b1ffdec110a4c0117ce295157d360ff151f1
+          path: linux
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52020771829
+          name: software-stage
+          path: stage
+      - name: Preparar paquete de laboratorio
+        run: |
+          (cd stage && sha256sum -c software-stage.sha256)
+          bash linux/tests/software-contract.sh
+          bash linux/tests/center-sources.sh
+          python3 -B -m unittest discover tools/ayusos
+          python3 -B packaging/test_prepare_distro_integration.py
+          mkdir packages
+          docker run --rm -v "$PWD/tools/ayusos:/scripts-src:ro" -v "$PWD/linux:/linux:ro" -v "$PWD/packaging:/packaging:ro" -v "$PWD/stage:/stage:ro" -v "$PWD/packages:/packages" -v "$PWD/tests/restart:/scripts:ro" cachyos/cachyos:latest bash /scripts/build.sh "$GITHUB_RUN_ID$(printf '%04d' "$GITHUB_RUN_ATTEMPT")"
+          sudo chown -R "$(id -u):$(id -g)" packages
+          (cd packages && sha256sum *.pkg.tar.zst >SHA256SUMS && cat SHA256SUMS)
+          tar -C packages -cf packages.raw .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apps-review
+          path: packages
+      - uses: actions/cache/restore@v4
+        id: iso
+        with:
+          path: official.iso
+          key: rolling-iso-7402a1871b25e1d73f919cbca8e776e765fc8f2fb4d43059b7cf2262eaaa9754
+      - name: Verify Rolling release parts and ISO
+        timeout-minutes: 14
+        run: |
+          set -o pipefail
+          bash tests/restart/download-iso.sh 2>&1 | tee provenance.log
+      - uses: actions/cache/save@v4
+        if: steps.iso.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: official.iso
+          key: ${{ steps.iso.outputs.cache-primary-key }}
+      - name: Install isolated disk
+        run: |
+          exec > >(tee install.log) 2>&1
+          test -c /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf xorriso
+          mkdir lab
+          cp tests/restart/*.sh tests/restart/*.py lab/
+          xorriso -osirrox on -indev official.iso -extract /arch/boot/x86_64/vmlinuz-linux-cachyos kernel -extract /arch/boot/x86_64/initramfs-linux-cachyos.img initramfs
+          uuid=$(blkid -p -s UUID -o value official.iso)
+          test -n "$uuid"
+          tar -C lab -cf data.raw .
+          cp lab/live.sh bootstrap.raw
+          truncate -s %512 bootstrap.raw
+          truncate -s 24G system.raw
+          set -o pipefail
+          sudo timeout 17m qemu-system-x86_64 -pidfile live.pid -fw_cfg name=opt/io.systemd.credentials/systemd.extra-unit.b.service,file=tests/restart/live-bootstrap.service -enable-kvm -cpu host -m 6400 -smp 3 -no-reboot -display none -serial stdio -serial file:bootstrap.log -nic user,model=virtio-net-pci \
+            -kernel kernel -initrd initramfs -append "archisobasedir=arch archisosearchuuid=$uuid cow_spacesize=4G copytoram=n console=ttyS0 ayus_iso_lab systemd.mask=serial-getty@ttyS0.service systemd.mask=display-manager.service systemd.wants=b.service systemd.show_status=yes" \
+            -drive file=system.raw,format=raw,if=virtio -drive file=bootstrap.raw,format=raw,if=virtio,readonly=on \
+            -drive file=data.raw,format=raw,if=virtio,readonly=on -cdrom official.iso 2>&1 | tee serial.log &
+          pipe=$!
+          for i in {1..90}; do
+            if grep -qE '^ISO_LIVE_BOOT|^LIVE_ERROR' bootstrap.log; then break; fi
+            kill -0 "$pipe" 2>/dev/null || break
+            sleep 1
+          done
+          if ! grep -q '^ISO_LIVE_BOOT' bootstrap.log; then
+            tail -25 bootstrap.log || :
+            echo "No bootstrap marker in 90 seconds"
+            if test -s live.pid && kill -0 "$pipe" 2>/dev/null; then sudo kill -TERM "$(sudo cat live.pid)"; fi
+            exit 1
+          fi
+          for i in {1..40}; do
+            if grep -qE '^PACSTRAP_START|^LIVE_ERROR' bootstrap.log || ! kill -0 "$pipe" 2>/dev/null; then break; fi
+            sleep 4
+          done
+          tail -40 bootstrap.log
+          if ! grep -q '^PACSTRAP_START' bootstrap.log; then
+            if kill -0 "$pipe" 2>/dev/null; then sudo kill -TERM "$(sudo cat live.pid)"; fi
+            exit 1
+          fi
+          wait "$pipe"
+          tail -40 bootstrap.log
+          grep -F ISO_DISK_INSTALLED bootstrap.log
+      - name: Boot installed UEFI system
+        run: |
+          set -o pipefail
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd lab/vars.fd
+          for boot in 1 2; do
+            sudo timeout 9m qemu-system-x86_64 -enable-kvm -cpu host -m 4608 -smp 2 -no-reboot -vga virtio -display none \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,file=lab/vars.fd -serial stdio -nic user,model=virtio-net-pci \
+            -drive file=system.raw,format=raw,if=virtio \
+            -drive file=packages.raw,format=raw,if=virtio,readonly=on | tee -a serial.log
+            if [[ "$boot" = 1 ]]; then grep -F MIGRATION_REBOOT_REQUESTED serial.log; else grep -F RESTART_UI_PASS serial.log; fi
+          done
+          if grep -F 'error: command failed to execute correctly' serial.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: serial-iso
+          path: |
+            packages.log
+            provenance.log
+            serial.log
+            install.log
+            bootstrap.log
