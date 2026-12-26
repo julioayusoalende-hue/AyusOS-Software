@@ -37,6 +37,24 @@ ScrollPage {
     Heading {
         text: qsTr("Settings")
     }
+    SettingCard {
+        width: Math.min(root.width - 2 * Look.pagePadding, 914)
+        title: "Buscar actualizaciones automáticamente"
+        description: "Solo comprueba, nunca instala. La primera búsqueda se hace a los dos minutos de iniciar la sesión o activar el temporizador. Puedes comprobar manualmente en cualquier momento."
+        warning: Backend.schedule.busy ? "Comprobando el temporizador…" :
+            frequency.currentIndex < 0 ? "Frecuencia sin confirmar. Revisa tus ajustes de systemd." : ""
+        Component.onCompleted: Backend.configureSchedule("read")
+        ComboBox {
+            id: frequency
+            readonly property var hours: ["1","3","6","12","24","0"]
+            model: ["Cada hora","Cada 3 horas","Cada 6 horas","Cada 12 horas","Cada 24 horas","Desactivada"]
+            currentIndex: hours.indexOf(Backend.schedule.hours)
+            enabled: !Backend.schedule.busy
+            Accessible.name: "Frecuencia de búsqueda"
+            onActivated: index => Backend.configureSchedule(hours[index])
+        }
+    }
+
 
     Section {
         id: appearance

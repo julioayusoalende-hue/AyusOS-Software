@@ -642,3 +642,22 @@ void Backend::installManyFromAur(const QStringList& names) {
             });
     }
 }
+
+void Backend::configureSchedule(const QString& hours) {
+    if (m_schedule.value(u"busy"_s).toBool()) return;
+    auto* job=new QProcess(this);
+    m_schedule.insert(u"busy"_s,true);
+    emit scheduleChanged();
+    auto done=[this,job](bool ok) {
+        m_schedule=ok ? QJsonDocument::fromJson(job->readAllStandardOutput()).object().toVariantMap() : QVariantMap{};
+        job->deleteLater();
+        emit scheduleChanged();
+    };
+    connect(job,&QProcess::finished,this,[done](int code,QProcess::ExitStatus status) {
+        done(!code && status==QProcess::NormalExit);
+    });
+    connect(job,&QProcess::errorOccurred,this,[done](QProcess::ProcessError error) {
+        if (error==QProcess::FailedToStart) done(false);
+    });
+    job->start(u"/usr/lib/ayusos/software-schedule"_s,QStringList{hours});
+}

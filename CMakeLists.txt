@@ -312,6 +312,7 @@ install(FILES packaging/ayusos-software-tray.desktop DESTINATION ${CMAKE_INSTALL
 install(FILES packaging/install-updater.sh packaging/update-compat packaging/ayusos-updates.desktop packaging/ayusos-software-check.timer packaging/ayusos-software-check.service DESTINATION ${CMAKE_INSTALL_DATADIR}/ayusos-software)
 install(PROGRAMS tools/ayusos/check.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-check.py)
 install(PROGRAMS tools/ayusos/operation.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-operation.py)
+install(PROGRAMS tools/ayusos/schedule.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-schedule)
 install(PROGRAMS tools/ayusos/restart.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-restart)
 install(PROGRAMS tools/ayusos/gui_status.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-update-status.py)
 install(PROGRAMS tools/ayusos/preflight.py DESTINATION ${CMAKE_INSTALL_LIBDIR}/ayusos RENAME software-preflight.py)

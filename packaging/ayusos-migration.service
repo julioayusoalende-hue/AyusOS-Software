@@ -1,0 +1,10 @@
+[Unit]
+Description=Aviso opcional al pasar de Update a AyusOS Software
+ConditionPathExists=/run/ayusos-software-migrated
+Requisite=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/ayusos/software-restart migration
+TimeoutStartSec=infinity

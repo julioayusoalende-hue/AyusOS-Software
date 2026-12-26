@@ -17,3 +17,4 @@ install -Dm644 "$src/ayusos-software-check.timer" "$apps/usr/lib/systemd/user/ar
 install -Dm644 "$src/ayusos-software-check.service" "$apps/usr/lib/systemd/user/arch-update.service"
 mkdir -p "$apps/usr/lib/arch-update"
 ln -sfnT ../../bin/ayusos-software-tray "$apps/usr/lib/arch-update/arch-update-tray"
+install -Dm644 "$src/ayusos-migration.service" "$apps/usr/lib/systemd/user/ayusos-migration.service"

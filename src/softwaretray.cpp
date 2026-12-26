@@ -7,6 +7,8 @@
 #include <QComboBox>
 #include <QApplication>
 #include <QFile>
+#include <QDir>
+#include <unistd.h>
 #include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -44,15 +46,17 @@ static int review(bool automatic) {
         item->setWordWrap(true);
         layout->addWidget(item);
     };
-    const bool reboot=actions.contains(u"recommended"_s);
-    if (reboot) label(u"Se recomienda reiniciar el equipo. Guarda tu trabajo antes de cerrar la sesión. El reinicio completo incluye los servicios."_s);
+    const bool migration=actions.contains(u"migration"_s);
+    const bool reboot=migration || actions.contains(u"recommended"_s);
+    if (migration) label(u"AyusOS Software sustituye a Update. Se recomienda reiniciar para evitar interferencias con la bandeja anterior. Guarda tu trabajo antes de cerrar la sesión."_s);
+    else if (reboot) label(u"Se recomienda reiniciar el equipo. Guarda tu trabajo antes de cerrar la sesión. El reinicio completo incluye los servicios."_s);
     auto* choices=new QComboBox(&box);
     QStringList manual;
     for (const auto& action:actions) {
         if (action.startsWith(u"manual:")) manual.append(action.mid(7));
         else if (action.startsWith(u"cups.service:") || action.startsWith(u"colord.service:") || action.startsWith(u"avahi-daemon.service:"))
             choices->addItem(action.section(u':',0,0), action);
-        else if (action!=u"recommended") return warning();
+        else if (action!=u"recommended" && action!=u"migration") return warning();
     }
     if (!manual.isEmpty()) label(u"Servicios actualizados que requieren revisión manual por seguridad: %1"_s.arg(manual.join(u", "_s)));
     if (choices->count()) {
@@ -68,7 +72,7 @@ static int review(bool automatic) {
     if (reboot) {
         auto* now=buttons->addButton(u"Reiniciar ahora"_s,QDialogButtonBox::ActionRole);
         now->setAutoDefault(false);
-        QObject::connect(now,&QPushButton::clicked,&box,[&] {selected=u"recommended"_s; box.accept();});
+        QObject::connect(now,&QPushButton::clicked,&box,[&] {selected=migration ? u"migration-reboot"_s : u"recommended"_s; box.accept();});
     }
     if (choices->count()) {
         auto* service=buttons->addButton(u"Reiniciar servicio"_s,QDialogButtonBox::ActionRole);
@@ -91,6 +95,14 @@ int main(int argc,char** argv) {
         QLockFile reviewLock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)+u"/ayusos-restart-review.lock"_s);
         if (!reviewLock.tryLock()) return 1;
         return review(app.arguments().contains(u"--after-update"_s));
+    }
+    if (QFile::exists(u"/run/ayusos-software-migrated"_s)) {
+        QProcess::startDetached(u"/usr/lib/ayusos/software-restart"_s,{u"migration"_s});
+        QDir proc(u"/proc"_s);
+        for (const auto& pid:proc.entryList(QDir::Dirs|QDir::NoDotAndDotDot)) {
+            QFileInfo exe(u"/proc/%1/exe"_s.arg(pid));
+            if (exe.ownerId()==::getuid() && exe.symLinkTarget().startsWith(u"/usr/lib/arch-update/arch-update-tray"_s)) return 0;
+        }
     }
     QLockFile lock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)+u"/ayusos-software-tray.lock"_s);
     if (!lock.tryLock()) return 0;

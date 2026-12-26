@@ -10,6 +10,22 @@ import restart as r
 
 
 class Restart(unittest.TestCase):
+    def test_no_fresh_or_repeated_offer(self):
+        with patch('restart.migrated',return_value=False):
+            self.assertEqual(r.main("migration"),0)
+            self.assertEqual(r.main("migration-reboot"),5)
+            self.run.assert_not_called()
+        with patch('restart.migrated',return_value=True):
+            self.assertEqual(r.main("migration"),0)
+            self.assertEqual(r.main("migration"),0)
+            self.run.assert_called_once()
+            self.assertEqual(self.run.call_args.args[0],["/usr/bin/ayusos-software-tray","--after-update"])
+
+    def test_ordinary_no_service_changes(self):
+        with patch('restart.inventory',return_value={}), patch('restart.reboot_needed',return_value=False):
+            self.assertFalse(r.recommendations(self.lock.parent,{}))
+            self.assertEqual(r.pending(self.lock.parent),dict(services={}, reboot=False))
+
     def test_instance(self):
         before = ['invocation','42','/usr/bin/cupsd','cups.service',1,2,3]
         after = before[:5]+[9,10]

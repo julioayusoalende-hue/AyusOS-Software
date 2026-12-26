@@ -1,0 +1,20 @@
+# Only the previous generation owns this script. Fresh installs have no upgrade callbacks.
+pre_upgrade() {
+    if [ -f /usr/share/arch-update/lib/check_updates.sh ] && [ ! -e /usr/lib/ayusos/software-execute.py ] && [ -d /run/systemd/system ]; then
+        cat /proc/sys/kernel/random/boot_id >/run/ayusos-replacing-update
+    else
+        rm -f /run/ayusos-replacing-update
+    fi
+}
+post_upgrade() {
+    [ -s /run/ayusos-replacing-update ] || return 0
+    mv -f /run/ayusos-replacing-update /run/ayusos-software-migrated || return 1
+    echo 'AyusOS Software sustituye a Update. Guarda tu trabajo y reinicia cuando te convenga para completar el cambio de bandeja.'
+    # Only ask the active user's own systemd manager. No GUI, shell or user code as root.
+    for directory in /run/user/[0-9]*; do
+        [ -S "$directory/bus" ] || continue
+        uid=${directory##*/}
+        case "$uid" in 0|*[!0-9]*) continue;; esac
+        systemctl --user --machine="$uid@.host" --no-block start ayusos-migration.service || :
+    done
+}

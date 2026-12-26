@@ -7,6 +7,7 @@ import json
 import re
 import runpy
 import tempfile
+import time
 import os
 from pathlib import Path
 import stat
@@ -110,6 +111,35 @@ def identity(row):
     return hashlib.sha256(json.dumps(row).encode()).hexdigest()
 
 
+def migrated():
+    marker = Path("/run/ayusos-software-migrated")
+    try:
+        st = marker.lstat()
+    except FileNotFoundError:
+        return False
+    return (st.st_uid == 0 and stat.S_ISREG(st.st_mode) and not st.st_mode & 0o022
+            and marker.read_bytes() == Path("/proc/sys/kernel/random/boot_id").read_bytes())
+
+
+def migration():
+    if not migrated():
+        return 0
+    directory = Path(os.environ.get("XDG_STATE_HOME") or Path.home()/".local/state")/"arch-update"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    marker = directory / ("aviso-" + Path("/proc/sys/kernel/random/boot_id").read_text().strip())
+    for _ in range(300):
+        if marker.exists():
+            return 0
+        try:
+            with guard():
+                marker.touch(mode=0o600, exist_ok=False)
+        except (BlockingIOError, FileExistsError):
+            time.sleep(2)
+            continue
+        return subprocess.run(["/usr/bin/ayusos-software-tray","--after-update"]).returncode
+    return 17
+
+
 def reboot_needed():
     return runpy.run_path("/usr/lib/ayusos/software-postflight.py")["reboot_check"]()["state"] == "attention"
 
@@ -186,6 +216,8 @@ def privileged(action):
 def main(action):
     if os.geteuid() == 0:
         return privileged(action)
+    if action=="migration":
+        return migration()
     with guard():
         if action == "probe":
             return 0
@@ -194,15 +226,19 @@ def main(action):
             try:
                 data = pending(directory)
             except FileNotFoundError:
-                return 0
-            if data["reboot"]:
+                data = dict(services={}, reboot=False)
+            if migrated():
+                print("migration")
+            elif data["reboot"]:
                 print("recommended")
             for name, row in data["services"].items():
                 print(name+":"+identity(row) if name in ALLOWED and row[3]==name else "manual:"+name)
             return 0
+        if action == "migration-reboot" and not migrated():
+            return 5
         if action == "recommended" and not reboot_needed():
             return 5
-        if action in ("reboot","recommended"):
+        if action in ("reboot","recommended","migration-reboot"):
             # The tray already confirmed. No interactive authentication under lock.
             return subprocess.run(["/usr/bin/busctl", "--system", "--allow-interactive-authorization=no",
                 "call", "org.freedesktop.login1", "/org/freedesktop/login1",

@@ -1,0 +1,114 @@
+#!/usr/bin/python3 -I
+"""Manage just the existing per-user check timer, never a checking process."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+UNIT = 'arch-update.timer'
+BASE = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'systemd/user'
+MASK = BASE/UNIT
+DROP = BASE/(UNIT+'.d')/'90-ayusos-software.conf'
+VALUES = ('0','1','3','6','12','24')
+
+
+def config(value):
+    # An empty monotonic directive clears all vendor monotonic triggers.
+    suffix = '' if value=='0' else f'[Timer]\nOnStartupSec=\nOnActiveSec=2min\nOnUnitActiveSec={value}h\n'
+    return '# AyusOS Software '+value+'\n'+suffix
+
+
+def ctl(*args):
+    return subprocess.run(['/usr/bin/systemctl','--user',*args],capture_output=True,
+                          env=dict(os.environ,LC_ALL='C'),text=True,check=True,timeout=15).stdout.strip()
+
+
+def state():
+    props = dict(line.split('=',1) for line in ctl('show',UNIT,'-p',
+                 'LoadState,ActiveState,UnitFileState,DropInPaths,TimersMonotonic,Unit').splitlines())
+    if props['ActiveState']=='inactive' and props['LoadState'] in ('loaded','masked'):
+        return '0'
+    if props['ActiveState']!='active' or props['Unit']!='ayusos-software-check.service':
+        raise ValueError()
+    timers=ctl('show',UNIT,'-p','TimersMonotonic','--value')
+    match=re.findall(r'OnUnitActiveUSec=(\d+)(h|d) ',timers)
+    if len(match)!=1 or not re.search(r'On(?:Active|Startup)USec=2min ',timers):
+        raise ValueError()
+    return str(int(match[0][0])*(24 if match[0][1]=='d' else 1))
+
+
+def write(data):
+    if data is None:
+        DROP.unlink(missing_ok=True)
+        return
+    with tempfile.NamedTemporaryFile(dir=DROP.parent,mode='w',delete=False) as out:
+        out.write(data)
+    os.replace(out.name,DROP)
+
+
+def change(value):
+    if value not in VALUES:
+        raise ValueError()
+    for parent in (BASE.parent,BASE,DROP.parent):
+        parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        if parent.is_symlink() or parent.stat().st_uid!=os.getuid() or parent.stat().st_mode & 0o022:
+            raise ValueError()
+    fd=os.open(DROP.parent,os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if DROP.is_symlink():
+            raise ValueError()
+        old=DROP.read_text() if DROP.exists() else None
+        if old is not None and old not in [config(v) for v in VALUES]:
+            raise ValueError()
+        masked=os.path.lexists(MASK)
+        if masked and (not MASK.is_symlink() or os.readlink(MASK)!='/dev/null' or old!=config('0')):
+            raise ValueError()
+        if any(f!=DROP for f in DROP.parent.glob('*.conf')):
+            raise ValueError()
+        previous=state()
+        if previous==value:
+            return
+        enabled=False
+        try:
+            if masked:
+                MASK.unlink()
+            write(config(value))
+            if value=='0':
+                MASK.symlink_to('/dev/null')
+            ctl('daemon-reload')
+            if value!='0' and ctl('show',UNIT,'-p','UnitFileState','--value')=='disabled':
+                ctl('enable',UNIT)
+                enabled=True
+            ctl('stop' if value=='0' else 'restart',UNIT)
+            if state()!=value:
+                raise ValueError()
+        except Exception:
+            if value=='0' and MASK.is_symlink() and os.readlink(MASK)=='/dev/null':
+                MASK.unlink()
+            if enabled:
+                ctl('disable',UNIT)
+            if masked:
+                MASK.symlink_to('/dev/null')
+            write(old)
+            ctl('daemon-reload')
+            ctl('stop' if previous=='0' else 'restart',UNIT)
+            raise
+    finally:
+        os.close(fd)
+
+
+if __name__=='__main__':
+    if os.geteuid()==0:
+        sys.exit(5)
+    try:
+        arg,=sys.argv[1:]
+        if arg!='read':
+            change(arg)
+        print(json.dumps(dict(hours=state())))
+    except (OSError,KeyError,ValueError,subprocess.SubprocessError):
+        sys.exit('Revisa la configuración personal del temporizador.')

@@ -62,6 +62,9 @@ class Backend : public QObject {
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged FINAL)
 
  public:
+    Q_PROPERTY(QVariantMap schedule READ schedule NOTIFY scheduleChanged FINAL)
+    QVariantMap schedule() const { return m_schedule; }
+    Q_INVOKABLE void configureSchedule(const QString& hours);
     explicit Backend(IconProvider* icons, QObject* parent = nullptr);
     ~Backend() override;
 
@@ -146,6 +149,7 @@ class Backend : public QObject {
     Q_INVOKABLE void addFlathub();
 
  signals:
+    void scheduleChanged();
     void loadingChanged();
     void revisionChanged();
     void curatedChanged();
@@ -165,6 +169,7 @@ class Backend : public QObject {
     void notice(const QString& text);
 
  private:
+    QVariantMap m_schedule;
     void onLoaded(std::expected<catalog::LoadResult, QString> result);
     /// The network and subprocess checks that follow a database load.
     void refreshSources();
