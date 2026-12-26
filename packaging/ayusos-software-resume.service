@@ -1,0 +1,16 @@
+[Unit]
+Description=Recuperar una comprobación de AyusOS pendiente al entrar en sesión
+After=arch-update.timer
+PartOf=graphical-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/ayusos/software-schedule missed
+Restart=on-failure
+RestartPreventExitStatus=5
+RestartSec=5min
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=graphical-session.target

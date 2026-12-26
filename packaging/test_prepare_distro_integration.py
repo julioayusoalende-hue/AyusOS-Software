@@ -66,7 +66,9 @@ done < "$1"
             tray.touch(mode=0o755)
             subprocess.run(["bash",str(here/"install-updater.sh"),tmp],check=True)
             self.assertEqual((root/"usr/lib/arch-update/arch-update-tray").resolve(),tray)
-            self.assertIn("software-check.py",(root/"usr/lib/systemd/user/arch-update.service").read_text())
+            self.assertIn("software-schedule automatic",(root/"usr/lib/systemd/user/arch-update.service").read_text())
+            self.assertEqual((root/"usr/lib/systemd/user/ayusos-software-check.timer").readlink().as_posix(),"arch-update.timer")
+            self.assertEqual((root/"usr/lib/systemd/user/graphical-session.target.wants/ayusos-software-resume.service").readlink().as_posix(),"../ayusos-software-resume.service")
             self.assertIn("Exec=/usr/bin/cachyos-pi --updates",(root/"usr/share/applications/arch-update.desktop").read_text())
 
     def test_aur_spanish(self):
