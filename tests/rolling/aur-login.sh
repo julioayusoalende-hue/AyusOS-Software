@@ -23,6 +23,7 @@ CHECK
 QT_QPA_PLATFORM=wayland /opt/fixture/cachyos-pi --updates >client.log 2>&1 &
 sleep 6
 timeout 170 python3 aur-ui.py
+test -e /home/tester/recipes/lab-app/PKGBUILD
 timeout 55 python3 center.py auth
 for i in {1..80}; do
     if [[ $(cat /opt/recipes/lab-app) == 2 ]]; then break; fi

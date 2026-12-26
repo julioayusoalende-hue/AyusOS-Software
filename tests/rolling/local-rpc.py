@@ -27,6 +27,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                  CONTENT_LENGTH=str(count))
         res=subprocess.run(["git","-c","safe.directory=/opt/fixture/lab-lib.git","-c","safe.directory=/opt/fixture/lab-app.git","http-backend"],input=self.rfile.read(count),env=env,check=True,stdout=subprocess.PIPE)
         self.send_response_only(200)
+        self.flush_headers()
+        self.log_request(200)
         self.wfile.write(res.stdout)
     do_POST=do_GET
 http.server.ThreadingHTTPServer(("127.0.0.1",18888),Handler).serve_forever()

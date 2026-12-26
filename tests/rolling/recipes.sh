@@ -59,4 +59,6 @@ cd /opt/fixture
 chmod 755 /opt/fixture
 runuser -u nobody -- python3 -u local-rpc.py &
 sleep 1
+runuser -u tester -- git clone -q http://127.0.0.1:18888/lab-app.git /home/tester/test-clone
+cmp /home/tester/test-clone/PKGBUILD /home/tester/recipes/lab-app/PKGBUILD
 curl -fsS 'http://127.0.0.1:18888/rpc/v5/info?arg%5B%5D=lab-app'

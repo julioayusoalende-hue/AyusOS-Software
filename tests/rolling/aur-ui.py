@@ -18,6 +18,7 @@ def walk(node,depth=0):
 
 def validate():
     found=set()
+    assert (home/".cache/CachyOS/cachyos-pi/aur").is_dir(), list((home/".cache").rglob("PKGBUILD"))
     for pkg in (home/".cache/CachyOS/cachyos-pi/aur").rglob("PKGBUILD"):
         src=pkg.parent
         key=src.name
