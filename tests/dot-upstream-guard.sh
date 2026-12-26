@@ -89,7 +89,7 @@ new lab-security 2 ''
 pacman -Syu --noconfirm
 test "$(pacman -Q lab-security)" = 'lab-security 2-1'
 test "$(pacman -Q ayusos-apps)" = 'ayusos-apps 2026.12.26.3-2.520218000490001'
-if pacman -Q cachyos-packageinstaller || pacman -Q cachy-update; then exit 1; fi
+if pacman -Qq | grep -Ex 'cachyos-packageinstaller|cachy-update'; then exit 1; fi
 sha256sum -c "$root/binaries"
 echo UPSTREAM_MAJOR_NOT_SELECTED_AND_ORDINARY_UPDATE_PASS
 new lab-consumer 2 "depends=('cachyos-packageinstaller>=99' 'cachy-update>=99')"
@@ -103,7 +103,7 @@ grep -Ei 'conflicting dependencies|could not satisfy dependenc|are in conflict|u
 test "$(pacman -Q lab-security)" = 'lab-security 2-1'
 test "$(pacman -Q lab-consumer)" = 'lab-consumer 1-1'
 test "$(pacman -Q ayusos-apps)" = 'ayusos-apps 2026.12.26.3-2.520218000490001'
-if pacman -Q cachyos-packageinstaller || pacman -Q cachy-update; then exit 1; fi
+if pacman -Qq | grep -Ex 'cachyos-packageinstaller|cachy-update'; then exit 1; fi
 sha256sum -c "$root/binaries"
 pacman -Dk
 echo FUTURE_MAJOR_DENIED_WITHOUT_PARTIAL_UPGRADE
