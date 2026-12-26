@@ -54,7 +54,7 @@ def idle():
 
 
 @contextmanager
-def guard():
+def guard(operation_only=False):
     directory = Path(os.environ.get("XDG_STATE_HOME") or Path.home()/".local/state")/"arch-update"
     root = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -62,7 +62,7 @@ def guard():
         if info.st_uid != os.getuid() or info.st_mode & 0o022:
             raise ValueError("directory")
         with ExitStack() as files:
-            for name in ("operation.lock", "consulta.lock"):
+            for name in (("operation.lock",) if operation_only else ("operation.lock","consulta.lock")):
                 fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=root)
                 files.callback(os.close, fd)
                 info = os.fstat(fd)

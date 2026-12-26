@@ -1,5 +1,6 @@
 [Unit]
 Description=Comprobar actualizaciones de AyusOS Software
+Wants=ayusos-software-resume.service
 
 [Timer]
 Unit=ayusos-software-check.service

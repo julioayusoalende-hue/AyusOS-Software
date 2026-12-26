@@ -8,6 +8,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import runpy
 
 UNIT = 'arch-update.timer'
 BASE = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'systemd/user'
@@ -29,7 +31,7 @@ def ctl(*args):
 
 def state():
     props = dict(line.split('=',1) for line in ctl('show',UNIT,'-p',
-                 'LoadState,ActiveState,UnitFileState,DropInPaths,TimersMonotonic,Unit').splitlines())
+                 'LoadState,ActiveState,UnitFileState,DropInPaths,Unit').splitlines())
     if props['ActiveState']=='inactive' and props['LoadState'] in ('loaded','masked'):
         return '0'
     if props['ActiveState']!='active' or props['Unit']!='ayusos-software-check.service':
@@ -102,11 +104,56 @@ def change(value):
         os.close(fd)
 
 
+def last_success(directory):
+    try:
+        with (directory/'last_updates_check_time').open() as f:
+            return int(f.readline(32))
+    except (ValueError,FileNotFoundError):
+        return 0
+
+
+def overdue(last, hours, now):
+    return hours > 0 and 0 < last <= now-hours*3600
+
+
+def scheduled(missed):
+    directory=Path(os.environ.get('XDG_STATE_HOME') or Path.home()/'.local/state')/'arch-update'
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    hours=int(state())
+    if not hours:
+        return
+    if missed:
+        # The manager coalesces simultaneous starts of this same oneshot.
+        if overdue(last_success(directory),hours,time.time()):
+            ctl('--no-block','start','ayusos-software-check.service')
+        return
+    guard=runpy.run_path('/usr/lib/ayusos/software-restart')['guard']
+    check=runpy.run_path('/usr/lib/ayusos/software-check.py')['publish']
+    config_path=Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'arch-update/arch-update.conf'
+    delay=60
+    while int(state())==hours:
+        try:
+            # Lock order is the same as Software. publish takes consulta.lock.
+            with guard(operation_only=True):
+                age=time.time()-last_success(directory)
+                if 0 <= age < 180:
+                    return
+                check(directory,config_path)
+                return
+        except (OSError,ValueError,KeyError,IndexError,TypeError,subprocess.SubprocessError):
+            print('Consulta pendiente. Se volverá a intentar si sigue programada.',flush=True)
+        time.sleep(delay)
+        delay=min(600,2*delay)
+
+
 if __name__=='__main__':
     if os.geteuid()==0:
         sys.exit(5)
     try:
         arg,=sys.argv[1:]
+        if arg in ('automatic','missed'):
+            scheduled(arg=='missed')
+            sys.exit(0)
         if arg!='read':
             change(arg)
         print(json.dumps(dict(hours=state())))

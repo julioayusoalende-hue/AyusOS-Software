@@ -18,3 +18,7 @@ install -Dm644 "$src/ayusos-software-check.service" "$apps/usr/lib/systemd/user/
 mkdir -p "$apps/usr/lib/arch-update"
 ln -sfnT ../../bin/ayusos-software-tray "$apps/usr/lib/arch-update/arch-update-tray"
 install -Dm644 "$src/ayusos-migration.service" "$apps/usr/lib/systemd/user/ayusos-migration.service"
+install -Dm644 "$src/ayusos-software-resume.service" "$apps/usr/lib/systemd/user/ayusos-software-resume.service"
+install -Dm644 "$src/00-ayusos-software.hook" "$apps/usr/share/libalpm/hooks/00-ayusos-software.hook"
+# Legacy and native timer names must resolve to one scheduler.
+ln -sfnT arch-update.timer "$apps/usr/lib/systemd/user/ayusos-software-check.timer"

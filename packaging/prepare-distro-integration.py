@@ -159,7 +159,7 @@ def native_workflow(text):
           test ! -e /usr/share/arch-update/lib/check_updates.sh
           test "$(readlink -f /usr/lib/arch-update/arch-update-tray)" = /usr/bin/ayusos-software-tray
           grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' /usr/share/applications/arch-update.desktop
-          grep -Fxq 'ExecStart=/usr/bin/python3 -I /usr/lib/ayusos/software-check.py' /usr/lib/systemd/user/arch-update.service
+          grep -Fxq 'ExecStart=/usr/lib/ayusos/software-schedule automatic' /usr/lib/systemd/user/arch-update.service
           grep -Fxq 'Unit=ayusos-software-check.service' /usr/lib/systemd/user/arch-update.timer""", 'native checker tests')
 
 

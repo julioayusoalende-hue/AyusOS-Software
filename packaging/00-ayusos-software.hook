@@ -1,0 +1,13 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = cachyos-packageinstaller
+Target = arch-update
+Target = cachy-update
+
+[Action]
+Description = Conflicto con AyusOS Software. Revisa la dependencia antes de sustituir ayusos-apps. No realices una actualización parcial.
+When = PreTransaction
+Exec = /usr/bin/false
+AbortOnFail

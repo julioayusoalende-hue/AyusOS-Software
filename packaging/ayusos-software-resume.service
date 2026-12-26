@@ -1,0 +1,7 @@
+[Unit]
+Description=Recuperar una búsqueda de actualizaciones vencida
+After=arch-update.timer
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/ayusos/software-schedule missed
