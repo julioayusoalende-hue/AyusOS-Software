@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import stat
 import sys
 import tempfile
 import time
@@ -32,9 +33,10 @@ def ctl(*args):
 def state():
     props = dict(line.split('=',1) for line in ctl('show',UNIT,'-p',
                  'LoadState,ActiveState,UnitFileState,DropInPaths,Unit').splitlines())
-    if props['ActiveState']=='inactive' and props['LoadState'] in ('loaded','masked'):
+    if props['ActiveState']=='inactive' and (props['LoadState']=='masked' or
+            (props['LoadState']=='loaded' and props.get('UnitFileState') in ('disabled','static','indirect'))):
         return '0'
-    if props['ActiveState']!='active' or props['Unit']!='ayusos-software-check.service':
+    if props['ActiveState'] not in ('active','inactive') or props['LoadState']!='loaded' or props['Unit']!='ayusos-software-check.service':
         raise ValueError()
     timers=ctl('show',UNIT,'-p','TimersMonotonic','--value')
     match=re.findall(r'OnUnitActiveUSec=(\d+)(h|d) ',timers)
@@ -73,7 +75,10 @@ def change(value):
         if any(f!=DROP for f in DROP.parent.glob('*.conf')):
             raise ValueError()
         previous=state()
-        if previous==value:
+        was_active=ctl('show',UNIT,'-p','ActiveState','--value')=='active'
+        # A stopped but enabled timer would start again on login. Explicit OFF
+        # must persist, even if the current readout already says inactive.
+        if previous==value and ((value=='0' and masked) or (value!='0' and was_active)):
             return
         enabled=False
         try:
@@ -98,7 +103,7 @@ def change(value):
                 MASK.symlink_to('/dev/null')
             write(old)
             ctl('daemon-reload')
-            ctl('stop' if previous=='0' else 'restart',UNIT)
+            ctl('restart' if was_active else 'stop',UNIT)
             raise
     finally:
         os.close(fd)
@@ -106,9 +111,21 @@ def change(value):
 
 def last_success(directory):
     try:
-        with (directory/'last_updates_check_time').open() as f:
-            return int(f.readline(32))
-    except (ValueError,FileNotFoundError):
+        root=os.open(directory,os.O_DIRECTORY|os.O_NOFOLLOW)
+        try:
+            info=os.fstat(root)
+            if info.st_uid!=os.getuid() or info.st_mode & 0o022:
+                raise ValueError('state')
+            fd=os.open('last_updates_check_time',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=root)
+            with os.fdopen(fd,'rb') as f:
+                info=os.fstat(f.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or info.st_size>512:
+                    raise ValueError('timestamp')
+                first=f.read(513).split(b'\n',1)[0]
+                return int(first) if first.isdigit() and len(first)<=12 else 0
+        finally:
+            os.close(root)
+    except FileNotFoundError:
         return 0
 
 

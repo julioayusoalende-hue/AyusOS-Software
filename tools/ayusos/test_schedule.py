@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch, Mock
+from unittest.mock import patch, Mock, call
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import contextlib
@@ -19,6 +19,32 @@ class Schedule(unittest.TestCase):
                 self.assertEqual(s.state(),expected)
         with patch.object(s,'ctl',return_value='ActiveState=inactive\nLoadState=masked'):
             self.assertEqual(s.state(),'0')
+
+    def test_inactive_enabled_is_not_disabled(self):
+        show='ActiveState=inactive\nLoadState=loaded\nUnitFileState=enabled\nUnit=ayusos-software-check.service'
+        with patch.object(s,'ctl',side_effect=[show,'{ OnStartupUSec=2min ; }\n{ OnUnitActiveUSec=3h ; }']):
+            self.assertEqual(s.state(),'3')
+
+    def test_explicit_off_persists_even_if_inactive(self):
+        with TemporaryDirectory() as directory:
+            base=Path(directory)/'systemd/user'
+            mask=base/s.UNIT
+            drop=base/(s.UNIT+'.d')/'90-ayusos-software.conf'
+            with patch.multiple(s,BASE=base,MASK=mask,DROP=drop),patch.object(s,'state',side_effect=['0','0']),patch.object(s,'ctl',return_value='inactive') as ctl:
+                s.change('0')
+                self.assertEqual(s.os.readlink(mask),'/dev/null')
+                self.assertIn(call('stop',s.UNIT),ctl.call_args_list)
+
+    def test_last_success_bounded_and_no_symlink(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            stamp=root/'last_updates_check_time'
+            self.assertEqual(s.last_success(root),0)
+            stamp.write_text('123456\n2026-12-26 12:00:00\n')
+            self.assertEqual(s.last_success(root),123456)
+            stamp.unlink()
+            stamp.symlink_to('/etc/hostname')
+            with self.assertRaises(OSError): s.last_success(root)
 
     def test_retry_then_success(self):
         with TemporaryDirectory() as directory, patch.dict(s.os.environ,XDG_STATE_HOME=directory), \

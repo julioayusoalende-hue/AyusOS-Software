@@ -10,6 +10,8 @@ AbstractButton {
 
     implicitHeight: 42
     Accessible.role: Accessible.PageTab
+    Accessible.name: root.text
+    Accessible.onPressAction: { if (root.enabled) root.clicked(); }
 
     background: Rectangle {
         radius: Look.radiusSmall
