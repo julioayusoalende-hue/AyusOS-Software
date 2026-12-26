@@ -107,3 +107,23 @@ if pacman -Qq | grep -Ex 'cachyos-packageinstaller|cachy-update'; then exit 1; f
 sha256sum -c "$root/binaries"
 pacman -Dk
 echo FUTURE_MAJOR_DENIED_WITHOUT_PARTIAL_UPGRADE
+# Test the exact proposed pre-transaction guard separately from the already
+# validated candidate packages, in a stronger synthetic replacement scenario.
+install -d /usr/share/libalpm/hooks
+curl -fsSL --retry 3 'https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Software/f0b458607a0f92209b80ec54aeb07c69aeac2fa0/packaging/00-ayusos-software.hook' -o "$root/upstream.hook"
+printf '%s  %s\n' 5f1b0a1fb921d3b3637af9eff1e4ccb5614674d4200b4e5482011eb9b8e2e968 "$root/upstream.hook" | sha256sum -c -
+install -m644 "$root/upstream.hook" /usr/share/libalpm/hooks/00-ayusos-software.hook
+new cachyos-packageinstaller 99.1.0 "replaces=('ayusos-apps')"
+if pacman -Syu --noconfirm >"$root/replacement.log" 2>&1; then
+  cat "$root/replacement.log"; echo UNEXPECTED_REPLACEMENT; exit 1
+fi
+cat "$root/replacement.log"
+grep -F 'Conflicto con AyusOS Software.' "$root/replacement.log"
+grep -Ei 'transaction hooks|failed to commit transaction|failed to run transaction' "$root/replacement.log"
+test "$(pacman -Q lab-security)" = 'lab-security 2-1'
+test "$(pacman -Q lab-consumer)" = 'lab-consumer 1-1'
+test "$(pacman -Q ayusos-apps)" = 'ayusos-apps 2026.12.26.3-2.520218000490001'
+if pacman -Qq | grep -Ex 'cachyos-packageinstaller|cachy-update'; then exit 1; fi
+sha256sum -c "$root/binaries"
+pacman -Dk
+echo PROPOSED_HOOK_BLOCKS_EXPLICIT_REPLACEMENT
