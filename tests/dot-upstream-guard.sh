@@ -114,7 +114,9 @@ curl -fsSL --retry 3 'https://raw.githubusercontent.com/julioayusoalende-hue/Ayu
 printf '%s  %s\n' 5f1b0a1fb921d3b3637af9eff1e4ccb5614674d4200b4e5482011eb9b8e2e968 "$root/upstream.hook" | sha256sum -c -
 install -m644 "$root/upstream.hook" /usr/share/libalpm/hooks/00-ayusos-software.hook
 new cachyos-packageinstaller 99.1.0 "replaces=('ayusos-apps')"
-if pacman -Syu --noconfirm >"$root/replacement.log" 2>&1; then
+# Even if a user mistakenly accepts the conflict dialogue in this disposable
+# fixture, the pre-transaction guard must fail before removing AyusOS.
+if printf 'y\ny\ny\n' | pacman -Syu >"$root/replacement.log" 2>&1; then
   cat "$root/replacement.log"; echo UNEXPECTED_REPLACEMENT; exit 1
 fi
 cat "$root/replacement.log"
