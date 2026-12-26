@@ -7,7 +7,7 @@ grep -q 'labfs=' /proc/cmdline
 export LANG=C.UTF-8 LC_ALL=C.UTF-8 QT_QUICK_BACKEND=software QT_QPA_PLATFORM=xcb
 cd /run/flat-test
 mkdir -p "$HOME/.config/arch-update"
-printf 'NoAUR\nNoFlatpak\nNoNotification\nUpdateCheckTimeout = 120\n' >"$HOME/.config/arch-update/arch-update.conf"
+printf 'NoAUR\nNoNotification\nUpdateCheckTimeout = 120\n' >"$HOME/.config/arch-update/arch-update.conf"
 sha256sum "$HOME/.config/arch-update/arch-update.conf" >prefs
 /usr/bin/arch-update --check
 /usr/bin/python3 -I /usr/lib/ayusos/software-update-status.py | tee tray

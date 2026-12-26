@@ -5,6 +5,27 @@ grep -q "labfs=$fs" /proc/cmdline
 test -d /sys/firmware/efi
 test "$(cat /proc/1/comm)" = systemd
 trap 'echo "LAB_ERROR $LINENO"; tail -20 /var/log/pacman.log' ERR
+if [[ -f /root/boot-next ]]; then
+    test "$(cat /root/boot-next)" != "$(cat /proc/sys/kernel/random/boot_id)"
+    test ! -e /var/lib/pacman/db.lck
+    test ! -e /run/reboot-required
+    test "$(cat /opt/ayusos-test/value)" = 3
+    pacman -Dk
+    test -f /usr/lib/ayusos/software-commit
+    grep -q ' verificado$' /home/tester/.local/state/arch-update/historial
+    runuser -u tester -- bash -ec 'cd "$HOME"; sha256sum -c /var/tmp/lab-preferences'
+    # In this disposable machine only, roll the lab package back to the
+    # signed distro package with a full synchronization. No restore claims.
+    sed -i '/^\[migration\]$/,+3d' /etc/pacman.conf
+    pacman -Syu --noconfirm ayusos/ayusos-apps
+    pacman -Dk
+    test ! -e /usr/lib/ayusos/software-commit
+    sha256sum -c /root/previous-software
+    runuser -u tester -- bash -ec 'cd "$HOME"; sha256sum -c /var/tmp/lab-preferences'
+    echo "ROLLING_PASS $fs"
+    echo 'BOOT_COMPLETE 2'
+    exit 0
+fi
 echo "LAB_BOOT $fs"
 findmnt /
 pacman -Q ayusos-apps ayusos-control-center ayusos-branding linux snapper
@@ -22,11 +43,10 @@ for attempt in {1..25}; do
 done
 pacman -Syu --noconfirm
 pacman -Dk
-# Mount only the candidate files over the installed tree for this boot.
-# No edits to package ownership or contents in the stable archive.
-mkdir -p /run/lab/{stage,upper,work}
+mkdir -p /run/lab/stage
 tar -xzf /dev/vdb -C /run/lab/stage
-mount -t overlay overlay -o lowerdir=/run/lab/stage/usr:/usr,upperdir=/run/lab/upper,workdir=/run/lab/work /usr
+sha256sum /usr/bin/cachyos-pi >/root/previous-software
+bash /root/migrate.sh
 ldd /usr/bin/cachyos-pi | tee /tmp/linked
 if grep -q 'not found' /tmp/linked; then exit 1; fi
 as_user() { runuser -u tester -- env HOME=/home/tester "$@"; }
@@ -52,4 +72,10 @@ assert all(r[k]['state']=='clear' for k in ['doctor','cache','repository_plan','
 PY
 test ! -e /var/lib/pacman/db.lck
 bash /root/system-flatpak.sh
-echo "ROLLING_PASS $fs"
+test ! -e /run/reboot-required
+touch /run/reboot-required
+as_user /usr/bin/python3 -I /usr/lib/ayusos/software-postflight.py >/tmp/reboot-check
+python -c 'import json; assert json.load(open("/tmp/reboot-check"))["reboot"]["recommended"] is True'
+as_user bash -ec 'cd "$HOME"; sha256sum Documents/user-file .config/arch-update/arch-update.conf .local/state/arch-update/historial' >/var/tmp/lab-preferences
+cat /proc/sys/kernel/random/boot_id >/root/boot-next
+echo 'BOOT_COMPLETE 1'

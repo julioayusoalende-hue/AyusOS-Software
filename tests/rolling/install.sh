@@ -3,6 +3,9 @@ set -euxo pipefail
 [[ $GITHUB_ACTIONS == true && -f /.dockerenv && $PWD == /lab ]]
 fs=$1
 case $fs in ext4) loader=grub;; btrfs) loader=limine;; *) exit 2;; esac
+# Keep mirror timeouts enabled only while assembling the disposable disk.
+cp /etc/pacman.conf /tmp/original.conf
+sed -i "/^DisableDownloadTimeout/d" /etc/pacman.conf
 pacman -Syu --noconfirm --needed arch-install-scripts btrfs-progs dosfstools e2fsprogs parted
 key=6CE1E4751A400903E43BE89C57F5D9D9BB75A13D
 curl -fsSL --retry 3 https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Linux/df6f5766361cd996b71cffb9112d888bc09e4db4/branding/packages/ayusos.asc > key.asc
@@ -56,11 +59,11 @@ gpg --batch --dearmor <key.asc > /tmp/ayusos.gpg
 cmp /tmp/ayusos.gpg "$root/usr/lib/ayusos-control-center/key.gpg"
 install -Dm644 /tmp/ayusos.gpg "$root/usr/share/pacman/keyrings/ayusos.gpg"
 install -Dm644 "$root/usr/lib/ayusos-control-center/ayusos.conf" "$root/etc/pacman.d/ayusos.conf"
-sed '/^\[ayusos\]$/,$d' /etc/pacman.conf > "$root/etc/pacman.conf"
+cp /tmp/original.conf "$root/etc/pacman.conf"
 echo 'Include = /etc/pacman.d/ayusos.conf' >> "$root/etc/pacman.conf"
 cp /etc/pacman.d/{mirrorlist,cachyos-mirrorlist} "$root/etc/pacman.d/"
 cp guest.sh "$root/root/"
-cp probe.sh lock.sh system-flatpak.sh gui.sh "$root/root/"
+cp probe.sh migrate.sh lock.sh system-flatpak.sh gui.sh "$root/root/"
 echo 'ayus-lab' > "$root/etc/hostname"
 
 cat > "$root/etc/systemd/network/10-lab.network" <<'NET'

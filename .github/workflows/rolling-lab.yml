@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: software-rolling-lab
+  group: software-signed-migration
   cancel-in-progress: false
 jobs:
   guest:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fs: [ext4]
+        fs: [ext4, btrfs]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,13 +27,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf
           mkdir lab
           cp tests/rolling/*.sh lab/
-          docker run --rm --privileged -v "$PWD/lab:/lab" -w /lab -e GITHUB_ACTIONS=true cachyos/cachyos:latest bash install.sh ${{ matrix.fs }}
+          timeout 12m docker run --rm --privileged -v "$PWD/lab:/lab" -w /lab -e GITHUB_ACTIONS=true cachyos/cachyos:latest bash install.sh ${{ matrix.fs }}
       - name: Check provenance of fork stage
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=51866181678
-          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 43529502458dc5f1fef5f4fe3fbc7e27ed5dbc01
+          id=51894008135
+          test "$(gh api repos/{owner}/{repo}/actions/runs/$id --jq .head_sha)" = 5512fc49aec6a0300f9cc8735ac28a05778d1582
           for i in {1..90}; do
             if gh run download "$id" -n software-stage -D stage; then break; fi
             sleep 10
@@ -44,11 +44,14 @@ jobs:
         run: |
           set -o pipefail
           cp /usr/share/OVMF/OVMF_VARS_4M.fd lab/vars.fd
-          sudo timeout 9m qemu-system-x86_64 -enable-kvm -cpu host -m 4608 -smp 2 -no-reboot -display none \
+          for boot in 1 2; do
+            sudo timeout 9m qemu-system-x86_64 -enable-kvm -cpu host -m 4608 -smp 2 -no-reboot -display none \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=lab/vars.fd -serial stdio -nic user,model=virtio-net-pci \
             -drive file=lab/system.raw,format=raw,if=virtio \
-            -drive file=stage/software-stage.tar.gz,format=raw,if=virtio,readonly=on | tee serial.log
+            -drive file=stage/software-stage.tar.gz,format=raw,if=virtio,readonly=on | tee -a serial.log
+            grep -F "BOOT_COMPLETE $boot" serial.log
+          done
           if grep -F 'error: command failed to execute correctly' serial.log; then exit 1; fi
           grep -F 'ROLLING_PASS ${{ matrix.fs }}' serial.log
       - uses: actions/upload-artifact@v4
