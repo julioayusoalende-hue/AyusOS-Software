@@ -1,0 +1,11 @@
+[Unit]
+Description=Comprobar actualizaciones de AyusOS Software
+
+[Timer]
+Unit=ayusos-software-check.service
+OnStartupSec=2min
+OnUnitActiveSec=3h
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

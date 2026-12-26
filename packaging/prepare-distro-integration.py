@@ -41,7 +41,7 @@ def manifest(text, sha, compatibility):
     if len(found) != 1:
         raise ValueError("software entry not unique")
     rows[found[0]] = f"software|cachyos-packageinstaller|{compatibility}|{FORK}|{sha}\n"
-    return "".join(rows)
+    return "".join(row for row in rows if not row.startswith("update|cachy-update|"))
 
 
 def resolve(text):
@@ -56,6 +56,8 @@ def resolve(text):
 
 
 def app_build(text):
+    text=regions(text, '    if [[ $name == update ]]', '    if [[ $name == software', 'legacy updater')
+    text=regions(text, 'python3 "$project/branding/apps/ayus-update/integrate.py"', 'cmake -S "$build_root/planificador"', 'legacy build')
     text = once(text, '    git -C "$build_root/$name" checkout --detach FETCH_HEAD\n', '''    git -C "$build_root/$name" checkout --detach FETCH_HEAD
     [[ $(git -C "$build_root/$name" rev-parse HEAD) == "$revision" ]]
     if [[ $name == software ]]; then
@@ -137,24 +139,28 @@ done < "$stage/software-files"
 cp -a -- "$software_stage/usr/." "$apps/usr/"
 ''', "own assets")
     text = once(text, "cachyos-pi|AyusOS Software|ayusos-software\n","", "already-branded desktop")
-    # The tray opens this desktop file. Keep --check, the timer and the
-    # interactive terminal entry point unchanged for existing users.
-    anchor='bash "$project/branding/packages/labels.sh" "$apps"'
-    return once(text, anchor, anchor + """
-tray_entry="$apps/usr/share/applications/arch-update.desktop"
-test -f "$tray_entry"
-sed -i '/^\\[Desktop Entry\\]$/,/^\\[/ { s|^Exec=.*|Exec=/usr/bin/cachyos-pi --updates|; s|^Terminal=.*|Terminal=false|; }' "$tray_entry"
-grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' "$tray_entry"
-""", "tray activation")
+    return text
 
 
-def tray_query(text):
-    # The AppStream cache is not an OSTree summary. A signed remote may
-    # have never populated the latter. Allow a real query and propagate errors.
-    marker = "flatpak remote-ls --updates --cached --columns="
-    if text.count(marker) != 2:
-        raise ValueError("unexpected Flatpak checker")
-    return text.replace(marker,"flatpak remote-ls --updates --columns=")
+def native_packages(text):
+    text = packages(text)
+    text = regions(text,'install -m755 "$builds/update/src/tray/', 'install -Dm755 "$project/branding/packages/reconcile-mirrors.py"', 'old tray')
+    text = regions(text,'install -d "$apps/usr/share/locale/es/LC_MESSAGES"', 'install -Dm644 "$project/branding/packages/ayusos-update-pending.svg" "$apps/usr/share/icons', 'old notification')
+    return once(text,'install -Dm644 "$project/branding/packages/arch-update.timer" "$apps/usr/lib/systemd/user/arch-update.timer"',
+                'bash "$builds/software/packaging/install-updater.sh" "$apps"', 'native tray')
+
+
+def native_workflow(text):
+    text = workflow(text)
+    # Preserve the reboot hook assertions alongside native tray tests.
+    return once(text, '          bash source/tests/check-update.sh\n          bash source/tests/check-tray.sh',
+        """          bash source/tests/check-update.sh
+          test -x /usr/lib/ayusos/software-check.py
+          test ! -e /usr/share/arch-update/lib/check_updates.sh
+          test "$(readlink -f /usr/lib/arch-update/arch-update-tray)" = /usr/bin/ayusos-software-tray
+          grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' /usr/share/applications/arch-update.desktop
+          grep -Fxq 'ExecStart=/usr/bin/python3 -I /usr/lib/ayusos/software-check.py' /usr/lib/systemd/user/arch-update.service
+          grep -Fxq 'Unit=ayusos-software-check.service' /usr/lib/systemd/user/arch-update.timer""", 'native checker tests')
 
 
 def control_center(text):
@@ -168,7 +174,7 @@ def center_build(text, original):
     before=hashlib.sha256(original.encode()).hexdigest()
     after=hashlib.sha256(control_center(original).encode()).hexdigest()
     updated=once(text,before,after,"Control Center source checksum")
-    return once(updated, "pkgrel=7\n","pkgrel=7.1\n","isolated test release")
+    return once(updated, "pkgrel=7\n","pkgrel=8\n","isolated test release")
 
 
 def package_labels(text):
@@ -210,16 +216,16 @@ def make_patches(source, rolling, sha, compatibility):
     if not re.fullmatch(r"[a-f0-9]{40}", sha) or not re.fullmatch(r"(?:[0-9]+:)?[0-9][a-zA-Z0-9._+]*-[0-9]+(?:\.[0-9]+)?", compatibility):
         raise ValueError("invalid pinned fork revision or provider compatibility")
     changes = {
-        "branding/apps/ayus-update/check_updates.sh": tray_query,
+        "tests/check-update.sh": lambda s: regions(regions(s,'helper="$root/usr/share/arch-update/lib/notification.sh"','tmpdir=$(mktemp -d)','old notification tests'), 'update_number=1 last_notif_id=', 'hook="$root/etc/pacman.d/hooks/', 'legacy alerts'),
         "branding/control-center/main.cpp": control_center,
         "branding/control-center/PKGBUILD": lambda s: center_build(s,(source/"branding/control-center/main.cpp").read_text()),
         "branding/apps/upstream.tsv": lambda s: manifest(s,sha,compatibility),
         "branding/apps/resolve-upstream.sh": resolve,
         "branding/apps/build.sh": app_build,
         "branding/apps/labels.sh": app_labels,
-        "branding/packages/build.sh": packages,
+        "branding/packages/build.sh": native_packages,
         "branding/packages/labels.sh": package_labels,
-        "branding/packages/workflow.yml": workflow,
+        "branding/packages/workflow.yml": native_workflow,
     }
     def patch(root, mapping):
         result = []
@@ -231,7 +237,7 @@ def make_patches(source, rolling, sha, compatibility):
             result.extend(difflib.unified_diff(original.splitlines(keepends=True),new.splitlines(keepends=True),
                 fromfile="a/"+path,tofile="b/"+path))
         return "".join(result)
-    return patch(source,changes),patch(rolling,{".github/workflows/pacman.yml":workflow})
+    return patch(source,changes),patch(rolling,{".github/workflows/pacman.yml":native_workflow})
 
 
 def check_checkout(path, expected):

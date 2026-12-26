@@ -1,0 +1,7 @@
+[Unit]
+Description=Comprobar actualizaciones de AyusOS Software
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/ayusos/software-check.py
+SuccessExitStatus=17

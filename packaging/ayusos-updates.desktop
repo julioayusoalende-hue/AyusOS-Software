@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AyusOS Update
+Name[es]=Actualizaciones
+Exec=/usr/bin/cachyos-pi --updates
+Terminal=false
+Icon=ayusos-update
+Categories=System;

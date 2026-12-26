@@ -1,0 +1,66 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import subprocess
+from check import collect, publish, preferences
+from gui_status import status
+
+
+def reply(rc, out="", err=""):
+    return subprocess.CompletedProcess([],rc,out,err)
+
+
+class Checker(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.state=Path(temp.name)/"state"
+        self.config=Path(temp.name)/"settings"
+        self.flat=reply(0,json.dumps(dict(protocol=1,state="ready",scopes=[
+            dict(scope=n,plan=[1,n,"id",[]]) for n in ("user","system:default")])))
+        self.ok=[reply(0,"linux 1 -> 2\n"),reply(1),self.flat]
+
+    def check(self,replies):
+        it=iter(replies)
+        publish(self.state,self.config,lambda options:collect(options,lambda *a,**kw:next(it),lambda _:True))
+        return status(self.state)
+
+    def test_errors_preserve_cache(self):
+        for source,rc in ((0,1),(0,124),(1,1),(1,124),(2,1),(2,124)):
+            self.assertEqual(self.check(self.ok)["count"],1)
+            calls=self.ok.copy()
+            calls[source]=reply(rc,"","failed")
+            with self.assertRaises(ValueError):
+                self.check(calls)
+            self.assertEqual(status(self.state)["state"],"unconfirmed")
+            self.assertEqual((self.state/"last_updates_check").read_text(),"linux 1 -> 2\n")
+            self.assertEqual(self.check([reply(2),reply(1),self.flat])["count"],0)
+
+    def test_no_cache(self):
+        with self.assertRaises(ValueError):
+            self.check([reply(1)])
+        self.assertIsNone(status(self.state)["count"])
+
+    def test_preferences(self):
+        prefs="NoFlatpak\nNoAUR\nNoVersion\nNoNotification\nUpdateCheckTimeout = 90\n"
+        self.config.write_text(prefs)
+        self.assertEqual(self.check(self.ok[:1])['groups']['packages'],['linux'])
+        self.assertEqual(self.config.read_text(),prefs)
+        self.config.write_text("AURHelper = /tmp/untrusted")
+        with self.assertRaises(ValueError):
+            preferences(self.config)
+
+    def test_busy(self):
+        import fcntl
+        self.check(self.ok)
+        with (self.state/"consulta.lock").open() as f:
+            fcntl.flock(f,fcntl.LOCK_EX)
+            with self.assertRaises(BlockingIOError):
+                self.check([])
+            self.assertEqual(status(self.state)["state"],"busy")
+        self.assertEqual(status(self.state)["count"],1)
+
+
+if __name__=="__main__":
+    unittest.main()

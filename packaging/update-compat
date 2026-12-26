@@ -1,0 +1,12 @@
+#!/bin/bash
+# AyusOS-only compatibility entry points. Never run a legacy updater.
+set -eu
+case ${1:-} in
+    --check|-c) exec /usr/bin/python3 -I /usr/lib/ayusos/software-check.py ;;
+    --tray|-t) exec /usr/bin/ayusos-software-tray ;;
+    --revisiones)
+        exec /usr/bin/python3 -I /usr/lib/ayusos/software-review.py "${XDG_STATE_HOME:-$HOME/.local/state}/arch-update" ;;
+    --resolver) exec /usr/lib/ayusos/resolve-config.py --guided ;;
+    ""|--avanzado) exec /usr/bin/cachyos-pi --updates ;;
+    *) echo 'Opción no admitida. Abre AyusOS Software.' >&2; exit 2 ;;
+esac

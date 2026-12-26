@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=AyusOS Software
+Exec=/usr/bin/ayusos-software-tray
+Icon=ayusos-software
+Terminal=false

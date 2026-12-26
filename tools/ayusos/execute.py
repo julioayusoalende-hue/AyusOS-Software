@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Sequence only exact reviewed operations. Runs as the desktop user."""
+from contextlib import ExitStack
 import fcntl
 import hashlib
 import json
@@ -75,47 +76,79 @@ def run(tokens, call=invoke):
 
 def private(root, name, flags):
     fd = os.open(name, flags | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=root)
-    info = os.fstat(fd)
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise ValueError("unsafe file")
+        return fd
+    except BaseException:
         os.close(fd)
-        raise ValueError("unsafe file")
-    return fd
+        raise
+
+
+def record(root, identity, success):
+    flags = os.O_WRONLY | os.O_APPEND
+    with ExitStack() as files:
+        fd = private(root, "historial", flags)
+        files.callback(os.close, fd)
+        if os.fstat(fd).st_size >= 262144:
+            os.replace("historial", "historial.1", src_dir_fd=root, dst_dir_fd=root)
+            fd = private(root, "historial", flags | os.O_EXCL)
+            files.callback(os.close, fd)
+        result = "verificado" if success else "incompleto"
+        line = f"{time.strftime('%FT%T')} {identity} {result}\n".encode()
+        if os.write(fd, line) != len(line):
+            raise OSError("incomplete history")
+        os.fsync(fd)
+
+
+def verify():
+    summary = invoke(["/usr/bin/python3", "-I", LIB+"software-postflight.py"], 140)
+    config = summary["configuration"]["state"]
+    reboot = summary["reboot"]["state"]
+    if config == "attention":
+        print("Hay conflictos de configuración. Abre Revisiones en el Centro de Control.", file=sys.stderr)
+    elif config != "clear":
+        print("Revisión de configuración sin confirmar.", file=sys.stderr)
+    if reboot == "attention":
+        print("Reinicio recomendado. Guarda tu trabajo antes de reiniciar.", file=sys.stderr)
+    return (summary["database"]["state"] == "clear" and config in ("attention","clear")
+            and reboot in ("attention","clear"))
 
 
 def main(tokens):
     if os.geteuid() == 0 or len(tokens) != 4:
         return 5
     directory = Path(os.environ.get("XDG_STATE_HOME") or Path.home()/".local/state")/"arch-update"
-    root = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
-    if os.fstat(root).st_uid != os.getuid():
-        return 5
-    lock = private(root, "consulta.lock", os.O_RDWR)
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    identity = hashlib.sha256(":".join(tokens).encode()).hexdigest()
-    success = False
-    try:
-        run(tokens)
-        success = True
-    finally:
-        if tokens[0] != "-":
-            summary = invoke(["/usr/bin/python3", "-I", LIB+"software-postflight.py"], 140)
-            if summary["database"]["state"] != "clear":
-                success = False
-            if summary["configuration"]["state"] == "attention":
-                print("Hay conflictos de configuración. Abre Revisiones en el Centro de Control.", file=sys.stderr)
-            elif summary["configuration"]["state"] != "clear":
-                print("Revisión de configuración sin confirmar.", file=sys.stderr)
-            if summary["reboot"]["state"] == "attention":
-                print("Reinicio recomendado. Guarda tu trabajo antes de reiniciar.", file=sys.stderr)
-        with os.fdopen(private(root, "historial", os.O_WRONLY | os.O_APPEND), "a") as log:
-            if os.fstat(log.fileno()).st_size >= 262144:
-                os.replace("historial", "historial.1", src_dir_fd=root, dst_dir_fd=root)
-                with os.fdopen(private(root, "historial", os.O_WRONLY | os.O_APPEND), "a") as rotated:
-                    print(time.strftime("%FT%T"), identity, "verificado" if success else "incompleto", file=rotated)
-            else:
-                print(time.strftime("%FT%T"), identity, "verificado" if success else "incompleto", file=log)
-        os.close(lock)
-        os.close(root)
+    with ExitStack() as files:
+        root = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
+        files.callback(os.close, root)
+        if os.fstat(root).st_uid != os.getuid():
+            return 5
+        lock = private(root, "consulta.lock", os.O_RDWR)
+        files.callback(os.close, lock)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        identity = hashlib.sha256(":".join(tokens).encode()).hexdigest()
+        applied = False
+        success = False
+        try:
+            run(tokens)
+            applied = True
+        finally:
+            # A partial installation still needs verification. Never replace
+            # the original failure with a diagnostic failure.
+            try:
+                verified = tokens[0] == "-" or verify()
+                success = applied and verified
+            except Exception:
+                print("No se pudo verificar el resultado posterior.", file=sys.stderr)
+            finally:
+                try:
+                    record(root, identity, success)
+                except Exception:
+                    print("No se pudo guardar el historial.", file=sys.stderr)
+                    if applied:
+                        raise
     if not success:
         return 5
     print(json.dumps({"protocol": 1, "state": "applied", "id": identity}))

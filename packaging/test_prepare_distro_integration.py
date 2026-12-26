@@ -58,11 +58,16 @@ done < "$1"
             result=subprocess.run(["bash",str(resolver),str(manifest)],env=env,text=True,capture_output=True,check=True)
             self.assertEqual(result.stdout.strip(),line)
 
-    def test_cold_flatpak_remote(self):
-        row='flatpak remote-ls --updates --cached --columns=name || return'
-        self.assertEqual(module.tray_query((row+'\n')*2), (row.replace(' --cached','')+'\n')*2)
-        with self.assertRaises(ValueError):
-            module.tray_query(row)
+    def test_native_tray(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            tray=root/"usr/bin/ayusos-software-tray"
+            tray.parent.mkdir(parents=True)
+            tray.touch(mode=0o755)
+            subprocess.run(["bash",str(here/"install-updater.sh"),tmp],check=True)
+            self.assertEqual((root/"usr/lib/arch-update/arch-update-tray").resolve(),tray)
+            self.assertIn("software-check.py",(root/"usr/lib/systemd/user/arch-update.service").read_text())
+            self.assertIn("Exec=/usr/bin/cachyos-pi --updates",(root/"usr/share/applications/arch-update.desktop").read_text())
 
     def test_dependency_pins_are_complete(self):
         build=(here.parent/"CMakeLists.txt").read_text()+(here.parent/"libpi/tests/CMakeLists.txt").read_text()
@@ -93,12 +98,6 @@ bash "$project/branding/packages/labels.sh" "$apps"
             (stage/"usr/bin/cachyos-pi").write_text("new")
             command=["bash","-e","-c",updated[start:end]]
             env={**os.environ,"software_stage":str(stage),"apps":str(apps),"stage":str(control)}
-            desktop=apps/"usr/share/applications/arch-update.desktop"
-            desktop.parent.mkdir(parents=True)
-            desktop.write_text("[Desktop Entry]\nTerminal=true\nExec=arch-update\n[Desktop Action Check]\nExec=arch-update --check\n")
-            subprocess.run(["bash","-e","-c",updated[updated.index("tray_entry="):]],env=env,check=True)
-            self.assertIn("Terminal=false\nExec=/usr/bin/cachyos-pi --updates", desktop.read_text())
-            self.assertIn("Exec=arch-update --check",desktop.read_text())
             subprocess.run(command,env=env,check=True)
             self.assertEqual((apps/"usr/bin/cachyos-pi").read_text(),"new")
             (apps/"usr/bin/cachyos-pi").write_text("original")

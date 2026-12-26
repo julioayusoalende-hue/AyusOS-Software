@@ -213,12 +213,12 @@ Item {
                 visible: (root.report.groups?.aur || []).length > 0
                 onClicked: root.reviewAur()
             }
-            PillButton {
-                width: Math.max(245, implicitWidth)
-                text: qsTr("Abrir actualizador existente")
-                visible: root.verifiedSafety && !root.nativeFlatpakReady
-                enabled: root.preparationAvailable
-                onClicked: Backend.openExistingAyusUpdater()
+            Muted {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                visible: root.verifiedSafety && !root.nativeFlatpakReady && !(root.report.groups?.aur || []).length
+                    && root.preflight.arch_news?.state === "clear"
+                text: qsTr("No se puede aplicar esta propuesta automáticamente. Revisa los avisos y vuelve a comprobar.")
             }
         }
     }

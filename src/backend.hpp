@@ -85,7 +85,6 @@ class Backend : public QObject {
     Q_INVOKABLE void readAyusUpdateStatus();
     Q_INVOKABLE void checkAyusUpdates();
     Q_INVOKABLE bool openAyusReviews();
-    Q_INVOKABLE void openExistingAyusUpdater();
     Q_INVOKABLE void prepareAyusUpdate();
     Q_INVOKABLE void launchNativeAyusFlatpak();
     Q_INVOKABLE void acknowledgeAyusNews();
