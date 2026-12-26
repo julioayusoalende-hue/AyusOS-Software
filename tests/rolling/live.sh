@@ -1,5 +1,6 @@
 #!/bin/bash
-exec >/dev/ttyS0 2>&1
+exec >/dev/ttyS1 2>&1
+set -x
 echo LIVE_BOOTSTRAP_STARTED
 set -Eeuo pipefail
 trap 'echo "LIVE_ERROR $LINENO"; systemctl --no-block poweroff' ERR
@@ -15,7 +16,7 @@ systemctl start NetworkManager
 for i in {1..45}; do getent hosts raw.githubusercontent.com && break; sleep 1; done
 curl -fsSL --retry 3 https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Linux/df6f5766361cd996b71cffb9112d888bc09e4db4/branding/packages/ayusos.asc >key.asc
 test "$(gpg --batch --with-colons --show-keys key.asc | awk -F: '$1=="fpr"&&!n++{print $10}')" = 6CE1E4751A400903E43BE89C57F5D9D9BB75A13D
-timeout 120 systemctl start pacman-init.service || { journalctl -u pacman-init.service --no-pager | tail -30; false; }
+timeout -k 5 90 systemctl start pacman-init.service || { journalctl -u pacman-init.service --no-pager | tail -30; false; }
 systemctl is-active pacman-init.service
 echo LIVE_KEYRING_READY
 timeout 35 pacman-key --add key.asc
@@ -61,6 +62,7 @@ if [[ $fs == btrfs ]]; then
 fi
 mkdir "$root/boot"
 mount "${loop}1" "$root/boot"
+echo PACSTRAP_START
 pacstrap -C /etc/pacman.conf "$root" base base-devel linux mkinitcpio btrfs-progs e2fsprogs sudo snapper snap-pac \
     ayusos-branding ayusos-control-center ayusos-apps cachyos-keyring "$loader" \
     polkit-kde-agent python-gobject at-spi2-core cups plasma-desktop plasma-workspace kwin mesa xorg-xwayland archlinux-contrib git paru ostree xdotool imagemagick tesseract tesseract-data-eng polkit-gnome qt6-base qt6-declarative qt6-svg appstream-qt flatpak pacman-contrib xorg-server-xvfb xorg-xauth ttf-dejavu
