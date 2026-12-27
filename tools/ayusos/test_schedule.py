@@ -35,6 +35,27 @@ class Schedule(unittest.TestCase):
                 self.assertEqual(s.os.readlink(mask),'/dev/null')
                 self.assertIn(call('stop',s.UNIT),ctl.call_args_list)
 
+    def test_off_stops_loaded_timer_before_masking(self):
+        # Real Arch systemd transitions a live timer to failed if masked
+        # before stopping it. Keep the unit loaded until stop has completed.
+        with TemporaryDirectory() as directory:
+            base=Path(directory)/'systemd/user'
+            mask=base/s.UNIT
+            drop=base/(s.UNIT+'.d')/'90-ayusos-software.conf'
+            events=[]
+            def ctl(*args):
+                events.append((args,mask.is_symlink()))
+                if args==('show',s.UNIT,'-p','ActiveState','--value'):
+                    return 'active'
+                return ''
+            with patch.multiple(s,BASE=base,MASK=mask,DROP=drop),patch.object(s,'state',side_effect=['24','0']),patch.object(s,'ctl',side_effect=ctl):
+                s.change('0')
+            self.assertIn((('stop',s.UNIT),False),events)
+            self.assertIn((('daemon-reload',),True),events)
+            self.assertEqual([x for x in events if x[0][0]=='stop'],[(('stop',s.UNIT),False)])
+            self.assertTrue(mask.is_symlink())
+            self.assertEqual(s.os.readlink(mask),'/dev/null')
+
     def test_last_success_bounded_and_no_symlink(self):
         with TemporaryDirectory() as directory:
             root=Path(directory)

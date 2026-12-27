@@ -84,14 +84,20 @@ def change(value):
         try:
             if masked:
                 MASK.unlink()
+            # Stop the timer while its unit is still loaded. After masking and
+            # reloading systemd may no longer accept a stop job for it.
+            # The checking service itself is never stopped.
+            if value=='0':
+                ctl('stop',UNIT)
             write(config(value))
             if value=='0':
                 MASK.symlink_to('/dev/null')
             ctl('daemon-reload')
-            if value!='0' and ctl('show',UNIT,'-p','UnitFileState','--value')=='disabled':
-                ctl('enable',UNIT)
-                enabled=True
-            ctl('stop' if value=='0' else 'restart',UNIT)
+            if value!='0':
+                if ctl('show',UNIT,'-p','UnitFileState','--value')=='disabled':
+                    ctl('enable',UNIT)
+                    enabled=True
+                ctl('restart',UNIT)
             if state()!=value:
                 raise ValueError()
         except Exception:
