@@ -265,6 +265,7 @@ qt_add_qml_module(${PROJECT_NAME}
         pkglist.yaml
         icons/cachyos-pi.png
         icons/ayusos-software.svg
+        icons/ayusos.png
         icons/cachyos-kernel.png
         icons/cachyos-logo.png)
 

@@ -6,8 +6,8 @@ Pill {
 
     text: {
         switch (source) {
-        case "cachyos": return qsTr("CachyOS");
-        case "arch": return qsTr("Arch");
+        case "cachyos":
+        case "arch": return qsTr("Base");
         case "aur": return qsTr("AUR");
         case "flatpak": return qsTr("Flatpak");
         case "appimage": return qsTr("AppImage");

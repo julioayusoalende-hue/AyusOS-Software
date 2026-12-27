@@ -26,6 +26,8 @@ class TestThemeCatalog : public QObject {
         ThemeCatalog catalog;
         catalog.load(dir, dir);
         QCOMPARE(catalog.find(u"classic"_s).heroImage.scheme(), u"qrc"_s);
+        QCOMPARE(catalog.find(u"classic"_s).heroImage.fileName(), u"ayusos.png"_s);
+        QCOMPARE(catalog.find(u"system"_s).heroImage.fileName(), u"ayusos.png"_s);
         QVERIFY(!catalog.find(u"classic"_s).hasLocalBanner());
 
         QVERIFY(dir.mkdir(u"mine"_s));
@@ -34,7 +36,7 @@ class TestThemeCatalog : public QObject {
         const auto vendor    = QFile::encodeName(dir.filePath(u"classic.json"_s));
         const auto user      = QFile::encodeName(dir.filePath(u"mine/theme.json"_s));
         const auto inherited = R"({"name":"Mine","extends":"classic"})";
-        QVERIFY(pi::file_utils::write_file(vendor, classic.replace("builtin:cachyos-pi", filename.toUtf8())));
+        QVERIFY(pi::file_utils::write_file(vendor, classic.replace("builtin:ayusos", filename.toUtf8())));
         QVERIFY(pi::file_utils::write_file(user, inherited));
 
         catalog.load(dir, dir);

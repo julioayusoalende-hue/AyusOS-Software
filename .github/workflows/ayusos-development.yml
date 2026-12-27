@@ -2,7 +2,7 @@ name: AyusOS development (test only)
 
 on:
   push:
-    branches: [ayusos-development, ci/ayusos-native-update, feature/optional-restart, dot/final-review-f0b4586, dot/final-schedule-off-af18978]
+    branches: [ayusos-development, ci/ayusos-native-update, feature/optional-restart, dot/final-review-f0b4586, dot/final-schedule-off-af18978, ci/legacy95-review]
   pull_request:
     branches: [ayusos-development]
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja git pkgconf \
             python qt6-base qt6-declarative qt6-svg qt6-tools appstream-qt pacman pacman-contrib gnupg flatpak ostree elfutils vulkan-headers \
-            xorg-server-xvfb xorg-xauth xdotool imagemagick tesseract tesseract-data-eng ttf-dejavu
+            xorg-server-xvfb xorg-xauth xdotool imagemagick tesseract tesseract-data-eng tesseract-data-spa ttf-dejavu
 
       - uses: actions/checkout@v7
 
@@ -81,6 +81,17 @@ jobs:
           install -d -o ayus-test -g ayus-test /tmp/ayusos-gui-smoke
           runuser -u ayus-test -- env HOME=/home/ayus-test xvfb-run -a -s '-screen 0 1280x900x24'               bash tests/ayus_gui_smoke.sh /tmp/ayusos-gui-smoke
 
+      - name: Descubrir en español con el tema predeterminado
+        shell: bash
+        run: |
+          sed -i 's/^#es_ES.UTF-8 UTF-8/es_ES.UTF-8 UTF-8/' /etc/locale.gen
+          locale-gen
+          runuser -u ayus-test -- env HOME=/home/ayus-test xvfb-run -a -s '-screen 0 1280x1024x24' bash tests/ayus_discover_es.sh /tmp/ayusos-gui-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: descubrir-es
+          path: /tmp/ayusos-gui-smoke
       - name: Real signed local repository preview (disposable container)
         shell: bash
         run: bash tests/ayus_plan_real_lab.sh /tmp/ayusos-gui-smoke
