@@ -9,7 +9,7 @@
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki">Wiki y ayuda</a> ·
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Software/tree/ayusos-development">Desarrollo</a>
   </p>
-  <img alt="Estado: estable 0.1.0" src="https://img.shields.io/badge/estado-estable%200.1.0-green">
+  <img alt="Estado: estable 0.1.1" src="https://img.shields.io/badge/estado-estable%200.1.1-green">
   <img alt="Licencia GPL v3 o posterior" src="https://img.shields.io/badge/licencia-GPL--3.0%2B-blue">
 </div>
 
@@ -21,7 +21,7 @@ Queremos que disfrutar de una distribución rolling release no implique dominar 
 
 ## De dónde nace el proyecto
 
-AyusOS Rolling contaba con un centro de software derivado de CachyOS Package Installer y con **AyusOS Update**. Desde la versión 0.1.0, AyusOS Software integra ambas experiencias en un único centro.
+AyusOS Rolling contaba con un centro de software derivado de CachyOS Package Installer y con **AyusOS Update**. Desde la versión 0.1.1, AyusOS Software integra ambas experiencias en un único centro.
 
 AyusOS Software nace como una bifurcación mantenida por el proyecto AyusOS de [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller). Tomamos como base su versión 2.1.0, conservando el trabajo y la autoría de sus desarrolladores.
 
@@ -49,17 +49,17 @@ La sencillez de uso de gestores gráficos como Pamac es una referencia para la e
 
 La confirmación ordinaria debe ser sencilla. Las excepciones, como cambios de permisos, recetas comunitarias que requieren revisión, conflictos de paquetes o reinicios del equipo, deben tratarse con claridad. Automatizar no significa aceptar cualquier cambio sin comprobarlo ni eliminar las posibilidades de recuperación.
 
-## Versión estable 0.1.0
+## Versión estable 0.1.1
 
 > **Disponible en AyusOS Rolling mediante la actualización firmada del sistema.** No es necesario reinstalar ni instalar manualmente el fork.
 
-La versión estable reúne las actualizaciones de repositorios, AUR y Flatpak; conserva el historial y las preferencias de AyusOS Update en la migración, y ofrece un reinicio opcional. El comprobador de la bandeja consulta novedades cada tres horas por defecto, con intervalos configurables y recuperación de consultas vencidas tras volver a iniciar sesión. No instala actualizaciones sin consentimiento.
+La versión estable 0.1.1 completa la identidad visual de AyusOS y corrige los avisos de transición, incluido el modo avanzado del antiguo Update. Las tarjetas muestran Base para los repositorios nativos, y los detalles conservan el origen real. Reúne las actualizaciones de repositorios, AUR y Flatpak; conserva el historial y las preferencias de AyusOS Update en la migración, y ofrece un reinicio opcional. El comprobador de la bandeja consulta novedades cada tres horas por defecto, con intervalos configurables y recuperación de consultas vencidas tras volver a iniciar sesión. No instala actualizaciones sin consentimiento.
 
 El apartado Mantenimiento separa la limpieza de caché, las dependencias huérfanas y los componentes Flatpak sin uso de la actualización normal. Se mantiene la revisión de recetas AUR cuando procede, la comprobación de firmas y espacio, la confirmación de las intervenciones sensibles y el aplazamiento voluntario de reinicios de equipo o servicios compatibles.
 
 El código está fijado a una revisión propia y las actualizaciones de CachyOS Package Installer no sustituyen nuestro fork directamente. Se incorporarán solo mejoras revisadas y compatibles.
 
-[Compilación y pruebas de los paquetes](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52031264245) · [Migración y recuperación en Wayland](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52037959165) · [Publicación firmada](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52038868414) · [Código de AyusOS](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/4b5a98ef9f80b54b9dd58b30b94d2ce9d073c9f7).
+[Compilación y pruebas de la 0.1.1](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52045968193) · [Migración y recuperación en Wayland](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52037959165) · [Publicación firmada 0.1.1](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52046961626) · [Código de AyusOS](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/e9eb65c3049824561e7068f96cd9f4db06a423bf).
 
 ## Descargas y ayuda
 
