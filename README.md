@@ -1,23 +1,16 @@
-# AyusOS Software — desarrollo
+# AyusOS Software — código y desarrollo
 
-Fork mantenido por AyusOS de [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller), GPL-3.0-or-later. Conservamos la autoría, la licencia y el historial de upstream.
+Fork mantenido por AyusOS de [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller), GPL-3.0-or-later. Conservamos autoría, licencia e historial.
 
-**Estado:** experimental; esta rama no se distribuye en el repositorio estable de AyusOS.
+**AyusOS Software 0.1.0 está disponible en el repositorio firmado de AyusOS Rolling.** La revisión exacta distribuida es [4b5a98e](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/4b5a98ef9f80b54b9dd58b30b94d2ce9d073c9f7), integrada en la distribución. Esta rama podrá recibir cambios posteriores; no todos sus commits son versiones publicadas.
 
-- Base revisada: CachyOS Package Installer 2.1.0, commit `f34155eedd484ac2036d4121345a243204abd446`.
-- El código se construye desde una revisión propia fijada; [el staging y los metadatos de empaquetado](packaging/README.md) son propios. La migración del publicador estable sigue pendiente. No se sincronizará ni se publicará automáticamente desde CachyOS.
-- Las nuevas versiones de Qt, Pacman/libalpm y las mejoras de upstream se validarán en CI y en una instalación de prueba antes de incorporarlas.
-- La vista de actualizaciones comparte el estado del comprobador estable de AyusOS Update, y permite preparar la actualización con Doctor, espacio de caché y noticias de Arch/CachyOS antes de abrir el actualizador existente; una consulta incompleta, caducada o fallida nunca significa que el equipo esté al día.
-- El preparador nativo construye un plan exacto y no privilegiado con libalpm y una base temporal de checkupdates: registra versiones, repositorios, hashes de los paquetes y preguntas de libalpm. No instala nada.
-- El preparador de Flatpak usa libflatpak para resolver cada instalación de usuario y sistema, fijar los commits y detectar posibles cambios de permisos antes de cualquier instalación. La vista previa se detiene antes de desplegar nada; el ejecutor experimental para actualizaciones ordinarias de usuario comprueba el identificador de plan exacto dos veces y rechaza permisos nuevos, cambios especiales y planes distintos. La vista unificada permite usar esta ruta solamente si las únicas actualizaciones propuestas son Flatpak de usuario sin cambios especiales, mediante el diálogo gráfico de confirmación. Las operaciones de otras fuentes todavía usan el actualizador existente.
-- La futura fase AUR reutiliza la revisión existente de recetas y dependencias; identifica la versión, el commit y el hash del árbol completo revisado y distingue fuentes que se mueven. No declara seguro un PKGBUILD por un análisis automático.
-- El coordinador de fases nativo ya tiene una política de seguridad y pruebas: una aceptación del plan, comprobaciones previas, orden repositorios → AUR → Flatpak, parada ante errores y validación posterior. Falta conectar la política a ejecutores gráficos verificados.
-- Esta primera vista es solo un paso intermedio: lista repositorios, AUR y Flatpak y abre el actualizador existente. No implementa aún la transacción gráfica integral.
-- Objetivo final: propuesta de actualizaciones y una confirmación habitual, con comprobaciones y mantenimiento seguro antes y después; se conserva la intervención explícita solamente para riesgos reales, cambios AUR que requieren revisión y reinicios/servicios. Sin aceptar a ciegas prompts, sin reemplazar configuraciones críticas automáticamente y sin eliminar el actualizador existente hasta validar paridad.
+- Base revisada: CachyOS Package Installer 2.1.0, commit `f34155eedd484ac2036d4121345a243204abd446`. El empaquetado y los metadatos de AyusOS son propios. No se sincroniza ni se publica automáticamente desde CachyOS.
+- El motor de actualización unifica Pacman, AUR y Flatpak. Prepara planes, mantiene firmas y bloqueo de operaciones, aplica autorizaciones y conserva revisión de recetas AUR cuando corresponde. No declara seguras las recetas por análisis automático.
+- El comprobador de bandeja conserva una cadencia de tres horas por defecto, configurable, y recupera las consultas vencidas tras volver a iniciar sesión. No instala automáticamente.
+- Las recomendaciones de reinicio de equipo y servicios compatibles se pueden aplazar; el mantenimiento de caché, huérfanos y componentes Flatpak sin uso está separado.
+- Las futuras versiones de Qt, Pacman/libalpm y mejoras de upstream se revisan de manera independiente, con compilación y pruebas en instalaciones de laboratorio antes de publicar.
 
-[Contrato técnico y validación pendiente del ejecutor nativo](docs/native-transaction.md).
-
-El acceso de escritorio **Actualizaciones** y el parámetro `--updates` abren directamente la vista unificada; sirven como punto de integración futuro con la bandeja y el Centro de control, que se mantienen sin cambios en estable.
+[Guía de usuario y actualización](https://github.com/julioayusoalende-hue/AyusOS-Rolling#ayusos-software) · [Prueba de compilación](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52031264245) · [Migración, reinicios y recuperación](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52037959165).
 
 ## Documentación original de upstream
 
