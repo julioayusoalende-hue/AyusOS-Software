@@ -66,7 +66,7 @@ ScrollPage {
 
             PlainText {
                 width: heroText.width
-                text: qsTr("Software for CachyOS")
+                text: qsTr("Software for AyusOS")
                 color: Look.heroText
                 font.pixelSize: Look.fontHero
                 font.weight: Font.Bold

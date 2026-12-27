@@ -20,7 +20,7 @@ using namespace std::string_view_literals;
 constexpr auto kRgb                  = "#RRGGBB"sv;
 constexpr auto kArgb                 = "#AARRGGBB"sv;
 constexpr std::uint32_t kOpaqueAlpha = 0xff000000U;
-constexpr std::array kBuiltinIcons{"cachyos-pi"sv, "cachyos-logo"sv};
+constexpr std::array kBuiltinIcons{"ayusos"sv, "cachyos-pi"sv, "cachyos-logo"sv};
 constexpr std::array kOptionalFields{"extends"sv, "hint"sv, "author"sv};
 
 bool valid_image(const Hero& hero) {

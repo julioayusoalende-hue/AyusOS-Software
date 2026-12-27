@@ -2,7 +2,7 @@
 
 Fork mantenido por AyusOS de [CachyOS Package Installer](https://github.com/CachyOS/packageinstaller), GPL-3.0-or-later. Conservamos autoría, licencia e historial.
 
-**AyusOS Software 0.1.0 está disponible en el repositorio firmado de AyusOS Rolling.** La revisión exacta distribuida es [4b5a98e](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/4b5a98ef9f80b54b9dd58b30b94d2ce9d073c9f7), integrada en la distribución. Esta rama podrá recibir cambios posteriores; no todos sus commits son versiones publicadas.
+**AyusOS Software 0.1.1 está disponible en el repositorio firmado de AyusOS Rolling.** La revisión exacta distribuida es [e9eb65c](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/e9eb65c3049824561e7068f96cd9f4db06a423bf), integrada en la distribución. Esta rama podrá recibir cambios posteriores; no todos sus commits son versiones publicadas.
 
 - Base revisada: CachyOS Package Installer 2.1.0, commit `f34155eedd484ac2036d4121345a243204abd446`. El empaquetado y los metadatos de AyusOS son propios. No se sincroniza ni se publica automáticamente desde CachyOS.
 - El motor de actualización unifica Pacman, AUR y Flatpak. Prepara planes, mantiene firmas y bloqueo de operaciones, aplica autorizaciones y conserva revisión de recetas AUR cuando corresponde. No declara seguras las recetas por análisis automático.
@@ -10,7 +10,7 @@ Fork mantenido por AyusOS de [CachyOS Package Installer](https://github.com/Cach
 - Las recomendaciones de reinicio de equipo y servicios compatibles se pueden aplazar; el mantenimiento de caché, huérfanos y componentes Flatpak sin uso está separado.
 - Las futuras versiones de Qt, Pacman/libalpm y mejoras de upstream se revisan de manera independiente, con compilación y pruebas en instalaciones de laboratorio antes de publicar.
 
-[Guía de usuario y actualización](https://github.com/julioayusoalende-hue/AyusOS-Rolling#ayusos-software) · [Prueba de compilación](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52031264245) · [Migración, reinicios y recuperación](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52037959165).
+[Guía de usuario y actualización](https://github.com/julioayusoalende-hue/AyusOS-Rolling#ayusos-software) · [Validación conjunta 0.1.1](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52045968193) · [Migración, reinicios y recuperación](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52037959165).
 
 ## Documentación original de upstream
 

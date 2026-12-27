@@ -99,7 +99,7 @@ ThemeEntry systemTheme(const pi::theme::Theme& classic) {
     hero.button        = onAccent.rgba();
     hero.buttonHover   = hero.sub;
     hero.ink           = hero.stops.front();
-    hero.image         = "builtin:cachyos-pi";
+    hero.image         = "builtin:ayusos";
     return {u"system"_s, artwork(hero, {}), std::move(theme)};
 }
 

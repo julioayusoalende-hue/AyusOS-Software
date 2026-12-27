@@ -13,6 +13,14 @@
         <source>Installed</source>
         <translation>Instalado</translation>
     </message>
+    <message>
+        <source>Will be installed</source>
+        <translation>Se instalará</translation>
+    </message>
+    <message>
+        <source>Will be removed</source>
+        <translation>Se desinstalará</translation>
+    </message>
 </context>
 <context>
     <name>AppImageClient</name>
@@ -1083,6 +1091,14 @@
         <source>Try the AUR tab for community packages.</source>
         <translation>Prueba la pestaña AUR para ver paquetes de la comunidad.</translation>
     </message>
+    <message>
+        <source>Done</source>
+        <translation>Listo</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Seleccionar</translation>
+    </message>
 </context>
 <context>
     <name>DetailsHero</name>
@@ -1158,6 +1174,30 @@
         <location filename="../qml/DetailsPage.qml" line="112"/>
         <source>Depends on</source>
         <translation>Depende de</translation>
+    </message>
+    <message>
+        <source>Add to install</source>
+        <translation>Añadir a la instalación</translation>
+    </message>
+    <message>
+        <source>Add to removal</source>
+        <translation>Añadir a la desinstalación</translation>
+    </message>
+    <message>
+        <source>In removal</source>
+        <translation>Pendiente de desinstalación</translation>
+    </message>
+    <message>
+        <source>Selected</source>
+        <translation>Seleccionado</translation>
+    </message>
+    <message>
+        <source>Build date</source>
+        <translation>Fecha de compilación</translation>
+    </message>
+    <message>
+        <source>Install date</source>
+        <translation>Fecha de instalación</translation>
     </message>
 </context>
 <context>
@@ -1357,13 +1397,13 @@
     <name>HomePage</name>
     <message>
         <location filename="../qml/HomePage.qml" line="49"/>
-        <source>Software for CachyOS</source>
-        <translation>Software para CachyOS</translation>
+        <source>Software for AyusOS</source>
+        <translation>Software para AyusOS</translation>
     </message>
     <message>
         <location filename="../qml/HomePage.qml" line="58"/>
         <source>Optimised packages from the CachyOS and Arch repositories, plus the AUR when you want it.</source>
-        <translation>Paquetes optimizados de los repositorios de CachyOS y Arch, y además el AUR cuando lo quieras.</translation>
+        <translation>Paquetes de CachyOS y Arch, con acceso opcional a las recetas de la comunidad de AUR.</translation>
     </message>
     <message>
         <location filename="../qml/HomePage.qml" line="69"/>
@@ -1384,6 +1424,66 @@
         <location filename="../qml/HomePage.qml" line="146"/>
         <source>Show all %1</source>
         <translation>Mostrar todo (%1)</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Browsers</source>
+        <translation>Navegadores</translation>
+    </message>
+    <message>
+        <source>Communication</source>
+        <translation>Comunicación</translation>
+    </message>
+    <message>
+        <source>Development</source>
+        <translation>Desarrollo</translation>
+    </message>
+    <message>
+        <source>Games</source>
+        <translation>Juegos</translation>
+    </message>
+    <message>
+        <source>Graphics</source>
+        <translation>Gráficos</translation>
+    </message>
+    <message>
+        <source>Hardware Tools</source>
+        <translation>Herramientas de hardware</translation>
+    </message>
+    <message>
+        <source>Internet</source>
+        <translation>Internet</translation>
+    </message>
+    <message>
+        <source>Mail</source>
+        <translation>Correo</translation>
+    </message>
+    <message>
+        <source>Multimedia</source>
+        <translation>Multimedia</translation>
+    </message>
+    <message>
+        <source>Office</source>
+        <translation>Ofimática</translation>
+    </message>
+    <message>
+        <source>Security</source>
+        <translation>Seguridad</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistema</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Vídeo</translation>
+    </message>
+    <message>
+        <source>Virtualization</source>
+        <translation>Virtualización</translation>
     </message>
 </context>
 <context>
@@ -1451,6 +1551,14 @@
         <location filename="../qml/Look.qml" line="382"/>
         <source>Note</source>
         <translation>Nota</translation>
+    </message>
+    <message>
+        <source>Custom theme</source>
+        <translation>Tema personalizado</translation>
+    </message>
+    <message>
+        <source>Custom theme · %1</source>
+        <translation>Tema personalizado · %1</translation>
     </message>
 </context>
 <context>
@@ -1653,6 +1761,34 @@
         <source>Install cachyos-rate-mirrors</source>
         <translation>Instalar cachyos-rate-mirrors</translation>
     </message>
+    <message>
+        <source>Background opacity</source>
+        <translation>Opacidad del fondo</translation>
+    </message>
+    <message>
+        <source>Background opacity in percent</source>
+        <translation>Porcentaje de opacidad del fondo</translation>
+    </message>
+    <message>
+        <source>Drag the slider or enter a percentage. Lower values show more of the desktop.</source>
+        <translation>Mueve el control o escribe un porcentaje. Cuanto menor sea el valor, más se verá el escritorio.</translation>
+    </message>
+    <message>
+        <source>Reload themes</source>
+        <translation>Recargar temas</translation>
+    </message>
+    <message>
+        <source>Restart the app to enable transparency.</source>
+        <translation>Reinicia la aplicación para activar la transparencia.</translation>
+    </message>
+    <message>
+        <source>Show the desktop through the window and sidebar. Your compositor controls the blur.</source>
+        <translation>Muestra el escritorio a través de la ventana y la barra lateral. El compositor controla el desenfoque.</translation>
+    </message>
+    <message>
+        <source>Transparent background</source>
+        <translation>Fondo transparente</translation>
+    </message>
 </context>
 <context>
     <name>SourceBadge</name>
@@ -1685,6 +1821,10 @@
         <location filename="../qml/SourceBadge.qml" line="14"/>
         <source>Local</source>
         <translation>Local</translation>
+    </message>
+    <message>
+        <source>Base</source>
+        <translation>Base</translation>
     </message>
 </context>
 <context>
@@ -1879,6 +2019,22 @@ The operation failed (exit code %1).
 La operación falló (código de salida %1).
 </translation>
     </message>
+    <message numerus="yes">
+        <source>Install %n package(s)</source>
+        <translation><numerusform>Instalar %n paquete</numerusform><numerusform>Instalar %n paquetes</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>Remove %n package(s)</source>
+        <translation><numerusform>Desinstalar %n paquete</numerusform><numerusform>Desinstalar %n paquetes</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 cannot be removed: %n installed package(s) depend on them.</source>
+        <translation><numerusform>No se puede quitar %1 porque %n paquete instalado lo necesita.</numerusform><numerusform>No se puede quitar %1 porque %n paquetes instalados lo necesitan.</numerusform></translation>
+    </message>
+    <message>
+        <source>Packages were installed, but the optional add-ons could not be marked as dependencies.</source>
+        <translation>Se instalaron los paquetes, pero no se pudieron marcar los complementos opcionales como dependencias.</translation>
+    </message>
 </context>
 <context>
     <name>TransactionDialog</name>
@@ -1941,6 +2097,46 @@ La operación falló (código de salida %1).
         <location filename="../qml/TransactionDialog.qml" line="287"/>
         <source>Close</source>
         <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>%1 of %2 selected</source>
+        <translation>%1 de %2 seleccionados</translation>
+    </message>
+    <message>
+        <source>Conflicting packages to remove: %1</source>
+        <translation>Paquetes en conflicto que se retirarán: %1</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Instalar</translation>
+    </message>
+    <message>
+        <source>Optional add-ons</source>
+        <translation>Complementos opcionales</translation>
+    </message>
+    <message>
+        <source>Package changes</source>
+        <translation>Cambios en los paquetes</translation>
+    </message>
+    <message>
+        <source>Recommended</source>
+        <translation>Recomendado</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Desinstalar</translation>
+    </message>
+    <message>
+        <source>Replaced</source>
+        <translation>Sustituido</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Actualizar</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>Actualizando…</translation>
     </message>
 </context>
 <context>
@@ -2356,6 +2552,75 @@ La operación falló (código de salida %1).
             <numerusform>Tiene %n voto. Los problemas en paquetes poco usados pasan desapercibidos durante más tiempo.</numerusform>
             <numerusform>Tiene %n votos. Los problemas en paquetes poco usados pasan desapercibidos durante más tiempo.</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>PackageRow</name>
+    <message>
+        <source>Will be installed</source>
+        <translation>Se instalará</translation>
+    </message>
+    <message>
+        <source>Will be removed</source>
+        <translation>Se desinstalará</translation>
+    </message>
+</context>
+<context>
+    <name>SelectToggle</name>
+    <message>
+        <source>Add to install</source>
+        <translation>Añadir a la instalación</translation>
+    </message>
+    <message>
+        <source>Add to removal</source>
+        <translation>Añadir a la desinstalación</translation>
+    </message>
+    <message>
+        <source>Select %1</source>
+        <translation>Seleccionar %1</translation>
+    </message>
+    <message>
+        <source>Deselect %1</source>
+        <translation>Deseleccionar %1</translation>
+    </message>
+    <message>
+        <source>Remove from selection</source>
+        <translation>Quitar de la selección</translation>
+    </message>
+</context>
+<context>
+    <name>SelectionBar</name>
+    <message numerus="yes">
+        <source>%n package(s) selected</source>
+        <translation><numerusform>%n paquete seleccionado</numerusform><numerusform>%n paquetes seleccionados</numerusform></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Limpiar</translation>
+    </message>
+    <message>
+        <source>Install (%1)</source>
+        <translation>Instalar (%1)</translation>
+    </message>
+    <message>
+        <source>Remove (%1)</source>
+        <translation>Desinstalar (%1)</translation>
+    </message>
+    <message>
+        <source>Review AUR (%1)</source>
+        <translation>Revisar AUR (%1)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Install %n package(s)</source>
+        <translation><numerusform>Instalar %n paquete</numerusform><numerusform>Instalar %n paquetes</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>Remove %n package(s)</source>
+        <translation><numerusform>Desinstalar %n paquete</numerusform><numerusform>Desinstalar %n paquetes</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>Review %n AUR package(s)</source>
+        <translation><numerusform>Revisar %n paquete de AUR</numerusform><numerusform>Revisar %n paquetes de AUR</numerusform></translation>
     </message>
 </context>
 </TS>
