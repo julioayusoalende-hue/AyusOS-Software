@@ -1,0 +1,65 @@
+name: Reproducir apagado persistente del temporizador real
+on:
+  push:
+    branches: [ci/dot-real-timer-off-af18978]
+permissions:
+  contents: read
+jobs:
+  timer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Usar un gestor systemd real de usuario desechable
+        run: |
+          set -Eeuo pipefail
+          sudo useradd -m -s /bin/bash schedule-lab
+          uid=$(id -u schedule-lab)
+          sudo install -Dm644 packaging/ayusos-software-check.timer /usr/lib/systemd/user/arch-update.timer
+          sudo ln -sfn arch-update.timer /usr/lib/systemd/user/ayusos-software-check.timer
+          printf '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n' | sudo tee /usr/lib/systemd/user/ayusos-software-check.service >/dev/null
+          printf '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n' | sudo tee /usr/lib/systemd/user/ayusos-software-resume.service >/dev/null
+          sudo systemctl --global enable arch-update.timer
+          sudo loginctl enable-linger schedule-lab
+          sudo systemctl start "user@$uid.service"
+          for i in {1..20}; do test -S "/run/user/$uid/bus" && break; sleep 1; done
+          test -S "/run/user/$uid/bus"
+          lab(){ sudo -u schedule-lab env HOME=/home/schedule-lab XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
+          lab systemctl --user daemon-reload
+          lab systemctl --user start arch-update.timer
+          install -m755 tools/ayusos/schedule.py /tmp/schedule-original.py
+          lab python3 /tmp/schedule-original.py read
+          lab python3 /tmp/schedule-original.py 24
+          cat >/tmp/timer-trace.py <<'PY'
+          import importlib.util,sys,subprocess
+          spec=importlib.util.spec_from_file_location('schedule','/tmp/schedule-original.py')
+          s=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(s)
+          old=s.ctl
+          def trace(*a):
+              print('COMMAND',a,flush=True)
+              try:
+                  v=old(*a)
+                  print('RETURN',v,flush=True)
+                  return v
+              except subprocess.CalledProcessError as e:
+                  print('ERROR',e.returncode,repr(e.stderr),repr(e.stdout),flush=True)
+                  raise
+          s.ctl=trace
+          try:
+              s.change('0')
+              print('STATE',s.state())
+          except Exception as e:
+              print('OFF_EXCEPTION',type(e).__name__,repr(e),flush=True)
+              raise
+          PY
+          set +e
+          lab python3 /tmp/timer-trace.py
+          rc=$?
+          set -e
+          echo "ORIGINAL_OFF_RC=$rc"
+          lab systemctl --user show arch-update.timer -p LoadState -p ActiveState -p UnitFileState -p Unit
+          lab ls -la /home/schedule-lab/.config/systemd/user/
+          sudo journalctl -u "user@$uid.service" --no-pager | tail -40
