@@ -29,6 +29,7 @@ grep -Fxq 'Name=AyusOS Software' "$out/usr/share/applications/cachyos-pi.desktop
 grep -Fxq 'Exec=/usr/bin/cachyos-pi --updates' "$out/usr/share/applications/cachyos-pi.desktop"
 grep -Fxq 'Icon=ayusos-software' "$out/usr/share/applications/cachyos-pi.desktop"
 cmp -- "$src/icons/ayusos-software.svg" "$out/usr/share/icons/hicolor/scalable/apps/ayusos-software.svg"
+cmp -- "$src/icons/cachyos-pi.png" "$out/usr/share/icons/hicolor/256x256/apps/cachyos-pi.png"
 cmp -- "$src/tools/ayusos/gui_status.py" "$out/usr/lib/ayusos/software-update-status.py"
 cmp -- "$src/tools/ayusos/preflight.py" "$out/usr/lib/ayusos/software-preflight.py"
 cmp -- "$src/tools/ayusos/postflight.py" "$out/usr/lib/ayusos/software-postflight.py"

@@ -118,7 +118,15 @@ int main(int argc,char** argv) {
         if (checker.state()==QProcess::NotRunning)
             checker.start(u"/usr/bin/python3"_s,{u"-I"_s,u"/usr/lib/ayusos/software-check.py"_s});
     };
-    menu.addAction(u"Abrir AyusOS Software"_s,&app,open);
+    // Tray activation is a manual request to see fresh results. Reuse the
+    // existing unprivileged checker; its shared consulta.lock protects an
+    // ongoing timer, GUI check or package transaction. Keep launching the
+    // Updates view even if a check is already running.
+    auto openAndCheck=[&] {
+        check();
+        open();
+    };
+    menu.addAction(u"Abrir AyusOS Software"_s,&app,openAndCheck);
     menu.addAction(u"Comprobar"_s,&app,check);
     menu.addAction(u"Centro de Control"_s,&app,[] {
         QProcess::startDetached(u"/usr/bin/ayusos-control-center"_s,QStringList{});
@@ -208,9 +216,9 @@ int main(int argc,char** argv) {
     menu.addAction(u"Salir"_s,&app,&QApplication::quit);
     tray.setContextMenu(&menu);
     QObject::connect(&tray,&QSystemTrayIcon::activated,&app,[&](auto reason) {
-        if (reason==QSystemTrayIcon::Trigger) open();
+        if (reason==QSystemTrayIcon::Trigger) openAndCheck();
     });
-    QObject::connect(&tray,&QSystemTrayIcon::messageClicked,&app,open);
+    QObject::connect(&tray,&QSystemTrayIcon::messageClicked,&app,openAndCheck);
     QObject::connect(&checker,&QProcess::finished,&app,refresh);
     int previous=-1;
     auto render=[&](const QJsonObject& state) {
