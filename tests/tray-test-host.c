@@ -27,7 +27,7 @@ int main(void) {
     announce.xclient.data.l[2] = host;
     XSendEvent(d, root, False, StructureNotifyMask, &announce);
     XFlush(d);
-    puts("READY"); fflush(stdout);
+    printf("READY %lu\n", host); fflush(stdout);
     while (1) {
         XEvent event;
         XNextEvent(d, &event);

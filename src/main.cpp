@@ -57,8 +57,9 @@ int main(int argc, char** argv) {
     auto* icons = new IconProvider;  // owned by the engine below
     Backend backend(icons);
     // "cachyos-pi some.AppImage" offers to add that file
-    if (const auto arguments = QCoreApplication::arguments(); arguments.size() == 2 && arguments.at(1) == u"--updates"_s) {
-        backend.setStartupUpdates();
+    if (const auto arguments = QCoreApplication::arguments(); arguments.size() == 2
+        && (arguments.at(1) == u"--updates"_s || arguments.at(1) == u"--updates-from-tray"_s)) {
+        backend.setStartupUpdates(arguments.at(1) == u"--updates-from-tray"_s);
     } else if (arguments.size() > 1 && QFileInfo(arguments.at(1)).isFile()) {
         backend.setStartupFile(QUrl::fromLocalFile(QFileInfo(arguments.at(1)).absoluteFilePath()));
     }

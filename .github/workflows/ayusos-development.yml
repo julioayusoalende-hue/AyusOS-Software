@@ -92,10 +92,13 @@ jobs:
           cat >/usr/bin/checkupdates <<'PROBE'
           #!/bin/bash
           set -eu
-          printf 'probe\n' >> "$XDG_STATE_HOME/probes"
-          sleep 3
+          printf 'probe pid=%s at=%s\n' "$$" "$(date +%s%N)" >> "$XDG_STATE_HOME/probes"
           [[ ! -e "$XDG_STATE_HOME/fail-probe" ]] || exit 1
-          exit 2
+          for _ in {1..300}; do
+            [[ ! -e "$XDG_STATE_HOME/release-probe" ]] || exit 2
+            sleep .1
+          done
+          exit 1
           PROBE
           chmod 755 /usr/bin/checkupdates
           runuser -u ayus-test -- env HOME=/home/ayus-test xvfb-run -a -s '-screen 0 1280x900x24' bash tests/ayus_tray_activation.sh /tmp/ayusos-gui-smoke

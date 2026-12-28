@@ -109,7 +109,7 @@ class Backend : public QObject {
     bool hasStartupFile() const { return !m_startupFile.isEmpty(); }
     void setStartupFile(const QUrl& file) { m_startupFile = file; }
     bool startupUpdates() const { return m_startupUpdates; }
-    void setStartupUpdates() { m_startupUpdates=true; }
+    void setStartupUpdates(bool fromTray = false) { m_startupUpdates = true; m_startupFromTray = fromTray; }
     /// The file from the command line; handed out once.
     Q_INVOKABLE QUrl takeStartupFile();
 
@@ -174,6 +174,7 @@ class Backend : public QObject {
     /// The network and subprocess checks that follow a database load.
     void refreshSources();
     void checkUpdates();
+    void applyAyusPackageVersions();
     void onUpdatesChecked(int exitCode, QProcess::ExitStatus status);
     /// Marks the updates checkupdates last listed again, after the package list was read anew.
     void applyKnownUpdates();
@@ -222,6 +223,7 @@ class Backend : public QObject {
     bool m_appImagesEnabled = false;
     QUrl m_startupFile;
     bool m_startupUpdates=false;
+    bool m_startupFromTray=false;
     PackageSelection m_selection;
     bool m_paruAvailable   = false;
 };

@@ -109,7 +109,7 @@ int main(int argc,char** argv) {
     QMenu menu;
     QSystemTrayIcon tray;
     QProcess reader, checker;
-    auto open=[] { QProcess::startDetached(u"/usr/bin/cachyos-pi"_s,{u"--updates"_s}); };
+    auto open=[] { QProcess::startDetached(u"/usr/bin/cachyos-pi"_s,{u"--updates-from-tray"_s}); };
     auto refresh=[&] {
         if (reader.state()==QProcess::NotRunning)
             reader.start(u"/usr/bin/python3"_s,{u"-I"_s,u"/usr/lib/ayusos/software-update-status.py"_s});

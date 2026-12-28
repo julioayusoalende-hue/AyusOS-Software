@@ -14,6 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 export XDG_STATE_HOME="$tmp/state" XDG_CONFIG_HOME="$tmp/config" XDG_RUNTIME_DIR="$tmp/runtime"
+trap 'r=$?; echo "TRAY_TEST_ERROR line=$LINENO status=$r"; cat "$XDG_STATE_HOME/probes" 2>/dev/null || :; cat "$out/tray.log" 2>/dev/null || :' ERR
 export QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software LANG=C.UTF-8 LC_ALL=C.UTF-8
 unset DBUS_SESSION_BUS_ADDRESS
 mkdir -p "$XDG_STATE_HOME/arch-update" "$XDG_CONFIG_HOME/arch-update"
@@ -30,19 +31,31 @@ wait_for() {
         sleep 0.3
     done
     echo "Timeout: $*" >&2
+    cat "$out/tray-host.log" "$out/tray.log" >&2 || :
+    if [[ -f "$XDG_STATE_HOME/probes" ]]; then echo "PROBE_COUNT $(wc -l < "$XDG_STATE_HOME/probes")" >&2; fi
+    if [[ -f "$XDG_STATE_HOME/arch-update/tray_icon" ]]; then cat "$XDG_STATE_HOME/arch-update/tray_icon" >&2; fi
+    ps -u "$(id -u)" -o pid,comm,args >&2 || :
     return 1
 }
-wait_for grep -q '^READY$' "$out/tray-host.log"
+wait_for grep -q '^READY ' "$out/tray-host.log"
+hostwid=$(awk '/^READY /{print $2; exit}' "$out/tray-host.log")
 /usr/bin/ayusos-software-tray >"$out/tray.log" 2>&1 & tray=$!
 wait_for grep -q '^ICON ' "$out/tray-host.log"
 icon=$(awk '/^ICON /{print $2; exit}' "$out/tray-host.log")
-activate() { xdotool mousemove --window "$icon" 15 15 click 1; }
+activate() {
+    # With no window manager an already opened GUI can cover the test host.
+    # Bring the actual tray host to the top before every real pointer click.
+    xdotool windowraise "$hostwid"
+    xdotool mousemove --window "$icon" 12 12 click 1
+}
 calls() { [[ -f "$XDG_STATE_HOME/probes" ]] && [[ $(wc -l < "$XDG_STATE_HOME/probes") == "$1" ]]; }
 ready() { [[ -f "$state/tray_icon" ]] && grep -Fxq arch-update-blue "$state/tray_icon"; }
 visible() { xdotool search --onlyvisible --name '^AyusOS Software$' >/dev/null 2>&1; }
 activate
 wait_for calls 1
 wait_for visible
+if flock -n "$state/consulta.lock" true; then echo "Missing real check lock"; exit 1; fi
+touch "$XDG_STATE_HOME/release-probe"
 wait_for ready
 wait_for flock -n "$state/consulta.lock" true
 test ! -s "$state/last_updates_check_packages"
@@ -53,25 +66,32 @@ seen_update() {
     grep -qi 'Actualizaciones' "$out/tray-open.txt" && grep -qi 'sistema' "$out/tray-open.txt"
 }
 wait_for seen_update
+rm "$XDG_STATE_HOME/release-probe"
 echo TRAY_COLD_OPEN_AND_CHECK_PASS
 # Another click while the GUI is open starts a fresh query. A rapid click while
 # this query holds the lock may open the usual view but never starts another probe.
 activate
 wait_for calls 2
+if flock -n "$state/consulta.lock" true; then echo "Missing in-flight check lock"; exit 1; fi
 activate
 sleep 1
 calls 2
+touch "$XDG_STATE_HOME/release-probe"
 wait_for ready
 wait_for flock -n "$state/consulta.lock" true
+rm "$XDG_STATE_HOME/release-probe"
 echo TRAY_WARM_CHECK_AND_NO_DUPLICATE_PASS
 # A scheduled check or package operation owns the same lock. The tray may
 # open the view, but must not run a real package probe until another click.
-flock -x "$state/consulta.lock" bash -c 'touch "$XDG_STATE_HOME/locked"; sleep 4' &
+flock -x "$state/consulta.lock" bash -c 'touch "$XDG_STATE_HOME/locked"; while [[ ! -e "$XDG_STATE_HOME/unlock" ]]; do sleep .1; done' &
 lock_pid=$!
 wait_for test -f "$XDG_STATE_HOME/locked"
+count_before=$(pgrep -u "$(id -u)" -fc '^(/usr/bin/)?cachyos-pi --updates-from-tray$' || :)
 activate
-sleep 1
+opened_new() { [[ $(pgrep -u "$(id -u)" -fc '^(/usr/bin/)?cachyos-pi --updates-from-tray$' || :) -gt $count_before ]]; }
+wait_for opened_new
 calls 2
+touch "$XDG_STATE_HOME/unlock"
 wait "$lock_pid"
 sleep 1
 echo TRAY_EXISTING_LOCK_PASS

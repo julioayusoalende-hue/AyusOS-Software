@@ -74,6 +74,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             m_ayusPreflightReport = {};
             emit ayusPreflightChanged();
         }
+        applyAyusPackageVersions();
         emit ayusUpdateStatusChanged();
     });
     connect(&m_ayusStatusReader, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
@@ -464,7 +465,34 @@ void Backend::refreshSources() {
     }
     // every package operation ends in a reload; the notices change far less often
     m_updateNotice.check(std::chrono::minutes(10));
-    checkUpdates();
+    // The tray has already requested the shared, locked AyusOS check.
+    // Avoid a second checkupdates process when constructing its window.
+    if (first && m_startupFromTray) {
+        applyAyusPackageVersions();
+    } else {
+        checkUpdates();
+    }
+}
+
+void Backend::applyAyusPackageVersions() {
+    // The Updates view uses this same authenticated, committed status. For
+    // package cards in a tray-launched window, reuse its native package rows.
+    // "NoVersion" is a user preference; do not guess versions if it is set.
+    if (!m_startupFromTray || m_loading ||
+        m_ayusUpdateStatus.value(u"state"_s).toString() != u"ready"_s) return;
+    const auto rows = m_ayusUpdateStatus.value(u"groups"_s).toMap().value(u"packages"_s).toList();
+    QHash<QString, QString> versions;
+    for (const auto& row : rows) {
+        const auto fields = row.toString().split(u' ', Qt::SkipEmptyParts);
+        if (fields.size() != 4 || fields.at(2) != u"->"_s) return;
+        versions.insert(fields.at(0), fields.at(3));
+    }
+    markUpdates(versions);
+    if (m_newVersions != versions) {
+        m_newVersions = std::move(versions);
+        ++m_revision;
+        emit revisionChanged();
+    }
 }
 
 void Backend::checkUpdates() {
