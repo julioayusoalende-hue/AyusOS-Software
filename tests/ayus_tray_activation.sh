@@ -30,13 +30,23 @@ wait_for() {
         sleep 0.3
     done
     echo "Timeout: $*" >&2
+    cat "$out/tray-host.log" "$out/tray.log" >&2 || :
+    if [[ -f "$XDG_STATE_HOME/probes" ]]; then echo "PROBE_COUNT $(wc -l < "$XDG_STATE_HOME/probes")" >&2; fi
+    if [[ -f "$XDG_STATE_HOME/arch-update/tray_icon" ]]; then cat "$XDG_STATE_HOME/arch-update/tray_icon" >&2; fi
+    ps -u "$(id -u)" -o pid,comm,args >&2 || :
     return 1
 }
-wait_for grep -q '^READY$' "$out/tray-host.log"
+wait_for grep -q '^READY ' "$out/tray-host.log"
+hostwid=$(awk '/^READY /{print $2; exit}' "$out/tray-host.log")
 /usr/bin/ayusos-software-tray >"$out/tray.log" 2>&1 & tray=$!
 wait_for grep -q '^ICON ' "$out/tray-host.log"
 icon=$(awk '/^ICON /{print $2; exit}' "$out/tray-host.log")
-activate() { xdotool mousemove --window "$icon" 15 15 click 1; }
+activate() {
+    # With no window manager an already opened GUI can cover the test host.
+    # Bring the actual tray host to the top before every real pointer click.
+    xdotool windowraise "$hostwid"
+    xdotool mousemove --window "$icon" 12 12 click 1
+}
 calls() { [[ -f "$XDG_STATE_HOME/probes" ]] && [[ $(wc -l < "$XDG_STATE_HOME/probes") == "$1" ]]; }
 ready() { [[ -f "$state/tray_icon" ]] && grep -Fxq arch-update-blue "$state/tray_icon"; }
 visible() { xdotool search --onlyvisible --name '^AyusOS Software$' >/dev/null 2>&1; }
@@ -69,8 +79,10 @@ echo TRAY_WARM_CHECK_AND_NO_DUPLICATE_PASS
 flock -x "$state/consulta.lock" bash -c 'touch "$XDG_STATE_HOME/locked"; sleep 4' &
 lock_pid=$!
 wait_for test -f "$XDG_STATE_HOME/locked"
+count_before=$(pgrep -u "$(id -u)" -fc '^(/usr/bin/)?cachyos-pi --updates$' || :)
 activate
-sleep 1
+opened_new() { [[ $(pgrep -u "$(id -u)" -fc '^(/usr/bin/)?cachyos-pi --updates$' || :) -gt $count_before ]]; }
+wait_for opened_new
 calls 2
 wait "$lock_pid"
 sleep 1
