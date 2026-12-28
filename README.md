@@ -4,7 +4,7 @@
   <h1>AyusOS Software</h1>
   <p><strong>Instala, actualiza y mantén tu sistema desde un solo lugar.</strong></p>
   <p>
-    <a href="https://ayusos-linux.transparentjet17.chatgpt.site">Web oficial</a> ·
+    <a href="https://julioayusoalende-hue.github.io/AyusOS-Linux/">Web oficial</a> ·
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Rolling">AyusOS Rolling</a> ·
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki">Wiki y ayuda</a> ·
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Software/tree/ayusos-development">Desarrollo</a>
