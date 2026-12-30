@@ -124,7 +124,16 @@ def publish(directory, config, probe=collect):
         # The icon is the final commit marker. Any interrupted check stays unconfirmed.
         save("tray_icon","dialog-warning\n")
         options = preferences(config)
-        groups = probe(options)
+        try:
+            groups=probe(options)
+        except RepositoryIndexDownloadError:
+            # The tray/timer checker runs in a separate process. Publish only
+            # a bounded reason tied to the exact warning icon just committed.
+            # Even a legacy checker replaces that icon, invalidating the hint.
+            icon=os.stat("tray_icon",dir_fd=root,follow_symlinks=False)
+            save("last_updates_failure",json.dumps({"protocol":1,"reason":"repository-index-download",
+                "at":int(time.time()),"icon":[icon.st_dev,icon.st_ino,icon.st_mtime_ns]})+"\n")
+            raise
         all_rows = ""
         for key in SOURCES:
             data = "".join(r+"\n" for r in groups[key])

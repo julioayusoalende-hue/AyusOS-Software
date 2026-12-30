@@ -43,10 +43,26 @@ class Checker(unittest.TestCase):
         with self.assertRaises(RepositoryIndexDownloadError):
             self.check([reply(1,"",err)])
         self.assertEqual(status(self.state)["state"],"unconfirmed")
+        self.assertEqual(status(self.state)["failure"],"repository-index-download")
+        import fcntl
+        with (self.state/"consulta.lock").open() as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            self.assertEqual(status(self.state)["state"],"busy")
+            self.assertNotIn("failure",status(self.state))
+        import os,time
+        self.assertNotIn("failure",status(self.state,now=time.time()+5*3600))
+        # A previous-version checker atomically replaces the icon without
+        # knowing about the new marker. Its generic error must invalidate it.
+        old=self.state/"icon.old"
+        old.write_text("dialog-warning\n");os.replace(old,self.state/"tray_icon")
+        self.assertNotIn("failure",status(self.state))
         for stderr in ("invalid or corrupted database (PGP signature)","failed retrieving file 'package.pkg.tar.zst' from host", "unrelated"):
             with self.assertRaises(ValueError) as exc:
                 self.check([reply(1,"",stderr)])
             self.assertNotIsInstance(exc.exception,RepositoryIndexDownloadError)
+            self.assertNotIn("failure",status(self.state))
+        self.assertEqual(self.check(self.ok)["count"],1)
+        self.assertNotIn("failure",status(self.state))
 
     def test_no_cache(self):
         with self.assertRaises(ValueError):

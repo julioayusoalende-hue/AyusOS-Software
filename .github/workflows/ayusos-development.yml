@@ -93,6 +93,10 @@ jobs:
           #!/bin/bash
           set -eu
           printf 'probe pid=%s at=%s\n' "$$" "$(date +%s%N)" >> "$XDG_STATE_HOME/probes"
+          if [[ -e "$XDG_STATE_HOME/index-probe" ]]; then
+            echo "error: failed retrieving file 'cachyos-v3.db' from cdn77.cachyos.org : The requested URL returned error: 404" >&2
+            exit 1
+          fi
           [[ ! -e "$XDG_STATE_HOME/fail-probe" ]] || exit 1
           for _ in {1..300}; do
             [[ ! -e "$XDG_STATE_HOME/release-probe" ]] || exit 2

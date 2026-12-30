@@ -64,6 +64,25 @@ def review_status(root, now):
         return {"state":"failed"}
 
 
+def failure_hint(root,now):
+    try:
+        marker=os.stat("last_updates_failure",dir_fd=root,follow_symlinks=False)
+        icon=os.stat("tray_icon",dir_fd=root,follow_symlinks=False)
+        if (not stat.S_ISREG(marker.st_mode) or marker.st_uid!=os.getuid() or marker.st_nlink!=1
+                or marker.st_mode&0o022 or marker.st_size>1024 or not stat.S_ISREG(icon.st_mode)
+                or icon.st_uid!=os.getuid() or icon.st_nlink!=1):
+            return {}
+        data=json.loads(read_file(root,"last_updates_failure"))
+        if (not isinstance(data,dict) or set(data)!={"protocol","reason","at","icon"}
+                or data.get("protocol")!=1 or data.get("reason")!="repository-index-download"
+                or type(data.get("at")) is not int or not 0<=now-data["at"]<=MAX_AGE
+                or data.get("icon")!=[icon.st_dev,icon.st_ino,icon.st_mtime_ns]):
+            return {}
+        return {"failure":"repository-index-download","failure_at":data["at"]}
+    except (OSError,ValueError,TypeError,UnicodeError,RecursionError):
+        return {}
+
+
 def status(state_dir, now=None):
     now = time.time() if now is None else now
     result = {"protocol": 1, "state": "unconfirmed", "checked_at": None,
@@ -87,6 +106,9 @@ def status(state_dir, now=None):
             result["state"] = "busy"
             return result
         icon = read_file(root, "tray_icon").strip()
+        if icon=="dialog-warning":
+            result.update(failure_hint(root,now))
+            return result
         if not (icon == "ayusospending" or icon.startswith("cachy-update-") or icon.startswith("arch-update-")):
             return result
         timestamp = int(read_file(root, "last_updates_check_time").splitlines()[0])

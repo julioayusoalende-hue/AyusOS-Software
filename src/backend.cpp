@@ -65,6 +65,16 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             && result.object().value(u"protocol"_s).toInt() == 1) {
             m_ayusUpdateStatus = result.object().toVariantMap();
         }
+        // A tray/timer check runs in a separate process. Its bounded failure
+        // hint is tied to the latest shared warning marker, not to an old count.
+        const bool sharedIndexFailure=m_ayusUpdateStatus.value(u"state"_s).toString()==u"unconfirmed"_s
+            && m_ayusUpdateStatus.value(u"failure"_s).toString()==u"repository-index-download"_s;
+        const auto failureAt=m_ayusUpdateStatus.value(u"failure_at"_s).toLongLong();
+        if (!ayusChecking() && m_transaction.state()!=Transaction::Running && m_transaction.state()!=Transaction::Planning) {
+            if (sharedIndexFailure && (!m_ayusFailedAt || failureAt>m_ayusFailedAt || m_ayusIndexDownloadFailed))
+                m_ayusIndexDownloadFailed=true;
+            else if (!sharedIndexFailure) m_ayusIndexDownloadFailed=false;
+        }
         // A failed manual check must not turn a previous empty cache into success.
         if (m_transaction.state() == Transaction::Running || m_transaction.state() == Transaction::Planning
             || ayusChecking() || (m_ayusFailedAt && m_ayusUpdateStatus.value(u"checked_at"_s).toLongLong() <= m_ayusFailedAt)) {

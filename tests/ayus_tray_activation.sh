@@ -105,3 +105,22 @@ grep -Fxq dialog-warning "$state/tray_icon"
 calls 3
 cmp <(printf 'NoAUR\nNoFlatpak\n') "$XDG_CONFIG_HOME/arch-update/arch-update.conf"
 echo TRAY_FAILURE_AND_PREFERENCES_PASS
+
+# A separate tray checker publishes a typed error shared with the GUI. No
+# duplicate check or stale count, and the same ordinary tray activation offers
+# the guided repair button only for this known index retrieval failure.
+rm "$XDG_STATE_HOME/fail-probe"
+touch "$XDG_STATE_HOME/index-probe"
+activate
+wait_for calls 4
+wait_for grep -q 'repository-index-download' "$state/last_updates_failure"
+seen_mirror_action() {
+    local wid
+    wid=$(xdotool search --onlyvisible --name '^AyusOS Software$' | tail -1)
+    magick import -window "$wid" "$out/tray-index.png"
+    tesseract "$out/tray-index.png" "$out/tray-index" -l eng --psm 6 >/dev/null 2>&1
+    grep -qi 'Reparar servidores' "$out/tray-index.txt"
+}
+wait_for seen_mirror_action
+calls 4
+echo TRAY_TYPED_INDEX_REPAIR_ACTION_PASS
