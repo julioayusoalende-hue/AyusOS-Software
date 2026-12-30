@@ -34,6 +34,26 @@ class Execution(unittest.TestCase):
             execute.run(self.tokens,call)
         self.assertEqual(len(calls),3)
 
+    def test_pre_transaction_download_failure_stops_all_later_scopes(self):
+        calls=[]
+        def call(args,timeout=None):
+            calls.append(args)
+            if timeout: return self.report
+            raise execute.PreTransactionDownloadError("package retrieval")
+        with self.assertRaises(execute.PreTransactionDownloadError):
+            execute.run(self.tokens,call)
+        self.assertEqual(len(calls),2)
+
+    def test_download_exit_code_is_specific_to_commit_helper(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        with patch.object(execute.subprocess,"run",return_value=CompletedProcess([],6,b"")):
+            with self.assertRaises(execute.PreTransactionDownloadError):
+                execute.invoke(["/usr/bin/pkexec",execute.LIB+"software-commit",*self.tokens[:2]])
+            with self.assertRaises(ValueError) as err:
+                execute.invoke(["/usr/bin/ayusos-flatpak-plan","--apply-user-plan",self.tokens[3]])
+            self.assertNotIsInstance(err.exception,execute.PreTransactionDownloadError)
+
     def test_duplicate(self):
         scopes = self.report['flatpak_plan']['scopes']
         scopes.append(scopes[0])

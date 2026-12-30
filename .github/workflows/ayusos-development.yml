@@ -2,7 +2,7 @@ name: AyusOS development (test only)
 
 on:
   push:
-    branches: [ayusos-development, ci/ayusos-native-update, feature/optional-restart, dot/final-review-f0b4586, dot/final-schedule-off-af18978, ci/legacy95-review, dot/tray-icon-refresh-ci]
+    branches: [ayusos-development, ci/ayusos-native-update, feature/optional-restart, dot/final-review-f0b4586, dot/final-schedule-off-af18978, ci/legacy95-review, dot/tray-icon-refresh-ci, dot/mirror-recovery-lab]
   pull_request:
     branches: [ayusos-development]
   workflow_dispatch:

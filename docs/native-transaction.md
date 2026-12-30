@@ -31,6 +31,28 @@ bloqueo real y hooks del sistema. El rechazo tras refrescar puede dejar índices
 nuevos. Se debe volver a preparar una actualización completa. No instalar
 paquetes sueltos para resolverlo ni borrar db.lck.
 
+### Descarga desde mirrors oficiales
+
+Si un repositorio CachyOS reconocido tiene únicamente el CDN77 oficial
+configurado, el ejecutor añade al final de su **handle local y temporal**
+las alternativas HTTPS GEO y canonical de CachyOS. Solo después de validar
+el plan exacto y los avisos; no cambian los índices que sirvieron el plan,
+la prioridad de repositorios, la configuración, rutas de caché ni firmas.
+Se respetan las listas ya ordenadas, CacheServer y servidores personalizados.
+La alternativa canonical es de último recurso (no se descomenta la lista del
+usuario, y el proveedor puede tener indisponibilidades puntuales).
+Es el mismo `alpm_trans_commit` que descargará y validará los paquetes;
+no se reintenta una transacción ni se seleccionan versiones alternativas.
+Si se agotan los mirrors antes de descargar, la interfaz señala que no ha
+comenzado la instalación y pide comprobar mirrors y preparar la propuesta
+completa otra vez. Un error en la instalación o un hook no se da por resuelto
+ni se reintenta automáticamente. Se muestra la causa ALPM y el código HTTP
+cuando esté disponible, sin revelar URLs de servidores privados.
+
+Referencias de mirrors: [lista oficial de CachyOS](https://github.com/CachyOS/CachyOS-PKGBUILDS/blob/master/cachyos-mirrorlist/cachyos-mirrorlist)
+y [documentación de repositorios](https://github.com/CachyOS/linux-cachyos).
+
+
 El revisor del fork escribe en el estado compartido de arch-update. Solo oculta
 plantillas pacnew idénticas con contenido efectivo entre rutas admitidas.
 Conserva las diferencias y las copias pacsave, limita el archivo a 128 entradas

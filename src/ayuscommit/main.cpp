@@ -2,6 +2,7 @@
 // Fixed-purpose Polkit child. Never take a config path, package name, flags,
 // repository URL or executable from the caller.
 #include "ayusconfigcontract.hpp"
+#include "ayusmirrorfallback.hpp"
 #include "ayusplan.hpp"
 #include "pi/update_notice.hpp"
 #include <QCoreApplication>
@@ -11,6 +12,7 @@
 #include <charconv>
 #include <csignal>
 #include <cstdio>
+#include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -109,8 +111,56 @@ void reject(void* ctx,alpm_question_t* q) noexcept {
     std::fprintf(stderr,"libalpm question rejected: %u\n",static_cast<unsigned>(q->type));
 }
 
-void captureError(void* ctx, alpm_loglevel_t level, const char*, va_list) noexcept {
-    if ((level & ALPM_LOG_ERROR)!=0) *static_cast<bool*>(ctx)=true;
+void captureEvent(void* ctx,alpm_event_t* event) noexcept {
+    auto& observed=*static_cast<ayusos::CommitObservation*>(ctx);
+    switch (event->type) {
+    case ALPM_EVENT_PKG_RETRIEVE_START: observed.retrieveStart(); break;
+    case ALPM_EVENT_PKG_RETRIEVE_DONE: observed.retrieveDone(); break;
+    case ALPM_EVENT_PKG_RETRIEVE_FAILED: observed.retrieveFailure(); break;
+    case ALPM_EVENT_HOOK_START:
+    case ALPM_EVENT_HOOK_RUN_START:
+    case ALPM_EVENT_TRANSACTION_START:
+    case ALPM_EVENT_PACKAGE_OPERATION_START: observed.mutationStart(); break;
+    default: break;
+    }
+}
+
+void captureError(void* ctx,alpm_loglevel_t level,const char* format,va_list args) noexcept {
+    if ((level & ALPM_LOG_ERROR)==0) return;
+    auto& observed=*static_cast<ayusos::CommitObservation*>(ctx);
+    observed.logError();
+    // Never print arbitrary log text: private source URLs may contain
+    // credentials. Extract only a numeric HTTP status from curl's fixed
+    // C-locale error text. Otherwise the bounded ALPM error appears below.
+    if (!observed.retrieving || observed.started || !format) return;
+    char buffer[2048]{};
+    va_list copy;
+    va_copy(copy,args);
+    std::vsnprintf(buffer,sizeof(buffer),format,copy);
+    va_end(copy);
+    static constexpr char needle[]="requested URL returned error: ";
+    if (const char* status=std::strstr(buffer,needle)) {
+        status+=sizeof(needle)-1;
+        if (std::strlen(status)>=3 && status[0]>='4' && status[0]<='5' &&
+            status[1]>='0' && status[1]<='9' && status[2]>='0' && status[2]<='9')
+            std::fprintf(stderr,"AyusOS: servidor de descarga HTTP %.3s; comprobando alternativas disponibles.\n",status);
+    }
+}
+
+bool addPackageFallbacks(alpm_handle_t* h,const ayusos::ConfigContract& contract,const pi::alpm::Plan& plan) {
+    std::set<std::string> repositories;
+    for (const auto& row:plan.add) repositories.insert(row.repository);
+    for (auto* node=alpm_get_syncdbs(h);node;node=node->next) {
+        auto* db=static_cast<alpm_db_t*>(node->data);
+        const std::string repo=alpm_db_get_name(db);
+        if (!repositories.contains(repo)) continue;
+        const auto fallbacks=ayusos::packageFallbacks(contract,repo);
+        if (fallbacks.empty()) continue;
+        for (const auto& server:fallbacks)
+            if (alpm_db_add_server(db,server.c_str())!=0) return false;
+        std::fprintf(stderr,"AyusOS: alternativas HTTPS oficiales disponibles para %s, sin modificar la configuración.\n",repo.c_str());
+    }
+    return true;
 }
 
 struct TransactionLock {
@@ -146,7 +196,10 @@ struct LockedUpgrade {
         auto* h=owner->m_raw.get();
         if (!configure(h,*contract) || alpm_option_set_questioncb(h,reject,&asked)!=0)
             return fail("policy");
-        if (alpm_db_update(h,alpm_get_syncdbs(h),0)<0 || asked) return fail("refresh");
+        if (alpm_db_update(h,alpm_get_syncdbs(h),0)<0 || asked) {
+            std::fprintf(stderr,"AyusOS: no se pudo actualizar el índice (%s). No se inició la instalación; comprueba los mirrors y vuelve a preparar la propuesta.\n",alpm_strerror(alpm_errno(h)));
+            return 5;
+        }
         for (auto* n=alpm_get_syncdbs(h); n; n=n->next) {
             if (alpm_db_get_valid(static_cast<alpm_db_t*>(n->data))!=0 || asked)
                 return fail("invalid database");
@@ -174,17 +227,39 @@ struct LockedUpgrade {
         if (plan.add.empty() || local.isEmpty() || !exact || exact->value(u"id"_s).toString()!=id ||
             !notices(cfg,news) || identity!=ayusos::configIdentity(raw,cfg.gpg_dir) || raw!=query(u"/usr/bin/pacman-conf"_s) || asked)
             return fail("proposal changed");
+        // The signed databases and exact plan have already been checked.
+        // Add only in-memory alternatives for packages from the exact vendor
+        // CDN. The same ALPM transaction handles retrieval, hashes and signatures;
+        // never launch a second commit, refresh a different plan or downgrade.
+        if (!addPackageFallbacks(h,*contract,plan)) return fail("alternativas de descarga no disponibles");
         alpm_logaction(h,"AyusOS","approved %s\n",id.toLatin1().constData());
-        // Pacman may return success even when a post-transaction hook
-        // failed. Packages may already be installed. Do not retry automatically.
-        bool loggedError=false;
-        if (alpm_option_set_logcb(h,captureError,&loggedError)!=0) return fail("logging");
+        ayusos::CommitObservation observed;
+        if (alpm_option_set_eventcb(h,captureEvent,&observed)!=0) return fail("eventos");
+        if (alpm_option_set_logcb(h,captureError,&observed)!=0) {
+            alpm_option_set_eventcb(h,nullptr,nullptr);
+            return fail("registro");
+        }
         const int committed=alpm_trans_commit(h,&details);
+        const auto err=alpm_errno(h);
         alpm_option_set_logcb(h,nullptr,nullptr);
-        if (committed!=0 || asked || loggedError) return fail("commit or hook incomplete");
+        alpm_option_set_eventcb(h,nullptr,nullptr);
+        if (observed.incomplete(committed,asked)) {
+            const bool retrieveErrno=err==ALPM_ERR_RETRIEVE || err==ALPM_ERR_LIBCURL;
+            if (observed.preTransactionFetchFailure(committed,asked,retrieveErrno)) {
+                std::fprintf(stderr,"AyusOS: fallo de descarga antes de instalar paquetes (%s). No se inició la instalación. Comprueba los mirrors y vuelve a preparar la actualización completa.\n",alpm_strerror(err));
+                // Distinct failure, never an "applied" result. The unprivileged
+                // executor may offer a new check, not retry this transaction.
+                return 6;
+            }
+            std::fprintf(stderr,"AyusOS: %s (%s). No se reintentará automáticamente; comprueba el estado antes de continuar.\n",
+                         observed.started?"transacción o tarea del sistema (hook) incompleta":"actualización no confirmada",alpm_strerror(err));
+            return 5;
+        }
         const auto after=query(u"/usr/bin/pacman"_s,{u"-Q"_s}).split('\n');
         for (const auto& row:plan.add)
             if (!after.contains(QByteArray::fromStdString(row.name+" "+row.version))) return fail("verify");
+        if (observed.downloadError)
+            std::fprintf(stderr,"AyusOS: la descarga finalizó con las alternativas disponibles; paquetes verificados.\n");
         return 0;
     }
 };

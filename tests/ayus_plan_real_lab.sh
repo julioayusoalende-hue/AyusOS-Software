@@ -104,6 +104,7 @@ news=/usr/lib/ayusos/software-preflight.py
 [[ ! -e "$doctor" && ! -L "$doctor" && -x "$helper" ]]
 cp -a "$news" "$root/news"
 restore_lab() {
+    if [[ -n ${mirror_server_pid:-} ]]; then kill "$mirror_server_pid" 2>/dev/null || true; wait "$mirror_server_pid" 2>/dev/null || true; fi
     if [[ -n ${hook_owned:-} ]]; then rm -f -- "$hook"; fi
     cp -a "$root/news" "$news"
     unlink "$doctor"
@@ -188,3 +189,65 @@ test ! -s "$out/hook-result"
 test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 3.0
 test ! -e "$lock"
 echo AYUSOS_POST_HOOK_PARTIAL_REPORTED
+
+# Exercise the real approved-plan executor through a disposable HTTP mirror.
+# The primary serves a fresh signed index but intentionally lacks the package.
+# The secondary serves the exact same package (no refresh, downgrade, or second
+# commit). Unit tests separately verify the fixed vendor fallback URL policy.
+rm -f -- "$hook"
+hook_owned=
+build 4.0
+mkdir -p "$root/http/primary" "$root/http/secondary"
+cp -L "$root/repo/ayus-plan-lab.db" "$root/repo/ayus-plan-lab.db.sig" "$root/http/primary/"
+cp -L "$root/repo/"ayus-plan-lab.db* "$root/http/secondary/"
+cp "$root/repo/"ayus-plan-test-fixture-4.0-1-any.pkg.tar.zst* "$root/http/secondary/"
+# Bind a kernel-assigned port; no external interfaces.
+python -u - "$root/http" >"$root/http.log" 2>&1 <<'PYHTTP' &
+import functools, http.server, sys
+handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=sys.argv[1])
+with http.server.ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
+    print("PORT",server.server_address[1],flush=True)
+    server.serve_forever()
+PYHTTP
+mirror_server_pid=$!
+for _ in {1..100}; do
+    port=$(awk '/^PORT /{print $2;exit}' "$root/http.log")
+    [[ "$port" =~ ^[0-9]+$ ]] && break
+    sleep 0.1
+done
+[[ "$port" =~ ^[0-9]+$ ]]
+sed -i "/^Server = /c\Server = http://127.0.0.1:$port/primary" /etc/pacman.conf
+printf 'Server = http://127.0.0.1:%s/secondary\n' "$port" >> /etc/pacman.conf
+runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-mirror-plan.json"
+id=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$out/repo-mirror-plan.json")
+"$helper" "$id" "$digest" > "$out/repo-mirror-applied.json" 2> "$out/repo-mirror-retrieval.log"
+python - "$out/repo-mirror-applied.json" "$id" <<'PYRESULT'
+import json,sys
+report=json.load(open(sys.argv[1]))
+assert report["state"]=="applied" and report["id"]==sys.argv[2], report
+PYRESULT
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 4.0
+grep -F '/primary/ayus-plan-test-fixture-4.0-1-any.pkg.tar.zst HTTP/1.1" 404' "$root/http.log"
+grep -F '/secondary/ayus-plan-test-fixture-4.0-1-any.pkg.tar.zst HTTP/1.1" 200' "$root/http.log"
+test ! -e "$lock"
+echo AYUSOS_SAME_SIGNED_PLAN_MIRROR_RECOVERY_PASS
+
+# Exhaust all sources without ever starting installation. The local package
+# inventory stays unchanged and next action requires a newly reviewed plan.
+sleep 1
+build 5.0
+cp -L "$root/repo/ayus-plan-lab.db" "$root/repo/ayus-plan-lab.db.sig" "$root/http/primary/"
+cp -L "$root/repo/ayus-plan-lab.db" "$root/repo/ayus-plan-lab.db.sig" "$root/http/secondary/"
+runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-mirror-exhausted-plan.json"
+id=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$out/repo-mirror-exhausted-plan.json")
+pacman -Q > "$root/pre-exhausted"
+rc=0
+"$helper" "$id" "$digest" > "$out/repo-mirror-exhausted-result" 2> "$out/repo-mirror-exhausted.log" || rc=$?
+test "$rc" = 6
+test ! -s "$out/repo-mirror-exhausted-result"
+grep -F 'fallo de descarga antes de instalar paquetes' "$out/repo-mirror-exhausted.log"
+pacman -Q > "$root/post-exhausted"
+cmp "$root/pre-exhausted" "$root/post-exhausted"
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 4.0
+test ! -e "$lock"
+echo AYUSOS_MIRRORS_EXHAUSTED_PRETRANSACTION_REPORTED

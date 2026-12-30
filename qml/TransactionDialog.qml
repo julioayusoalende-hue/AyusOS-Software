@@ -462,6 +462,17 @@ Dialog {
             }
 
             PillButton {
+                visible: root.phase === Transaction.Finished && root.tx.nativeAyus && !root.tx.success
+                text: qsTr("Volver a comprobar")
+                // A failed operation may have changed installed packages or a hook.
+                // This opens no transaction and never reuses a previous approval.
+                onClicked: {
+                    root.tx.dismiss()
+                    Backend.checkAyusUpdates()
+                }
+            }
+
+            PillButton {
                 visible: root.phase === Transaction.Finished
                 text: qsTr("Close")
                 onClicked: root.tx.dismiss()

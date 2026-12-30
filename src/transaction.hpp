@@ -74,6 +74,7 @@ class Transaction : public QObject {
     Q_PROPERTY(QString failureReason READ failureReason NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool cancellable READ cancellable NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool isFlatpak READ isFlatpak NOTIFY stateChanged FINAL)
+    Q_PROPERTY(bool nativeAyus READ isNativeAyusFlatpak NOTIFY stateChanged FINAL)
 
  public:
     enum State { Idle,

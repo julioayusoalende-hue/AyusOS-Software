@@ -17,10 +17,17 @@ LIB = "/usr/lib/ayusos/"
 HASH = re.compile("[0-9a-f]{64}")
 
 
+class PreTransactionDownloadError(ValueError):
+    """Fixed privileged helper reported failure before package installation."""
+
+
 def invoke(argv, timeout=None):
     # Never apply a deadline to a process that can be installing packages.
     result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             env={**os.environ, "PATH": "/usr/bin"}, timeout=timeout)
+    if (result.returncode == 6 and not result.stdout
+            and argv[:2] == ["/usr/bin/pkexec", LIB+"software-commit"] and len(argv) == 4):
+        raise PreTransactionDownloadError("package retrieval")
     if result.returncode or len(result.stdout) > 8*1024*1024:
         raise ValueError("process")
     data = json.loads(result.stdout)
@@ -139,9 +146,13 @@ def main(tokens):
                 hints = None
         applied = False
         success = False
+        download_failed = False
+        verified = False
         try:
             run(tokens)
             applied = True
+        except PreTransactionDownloadError:
+            download_failed = True
         finally:
             # A partial installation still needs verification. Never replace
             # the original failure with a diagnostic failure.
@@ -165,6 +176,9 @@ def main(tokens):
                 offer = hints["recommendations"](directory, previous)
             except Exception:
                 print("Revisión de reinicios sin confirmar. Consulta la bandeja.", file=sys.stderr)
+    if download_failed and verified:
+        print(json.dumps({"protocol":1, "state":"download-failed-before-install", "id":identity}))
+        return 6
     if not success:
         return 5
     print(json.dumps({"protocol": 1, "state": "applied", "id": identity, "offer": offer}))

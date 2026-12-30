@@ -453,7 +453,13 @@ void Transaction::launch(const QString& program, const QStringList& args, const 
             const bool confirmed=!m_nativeOverflow && result.value(u"protocol"_s).toInt()==1
                 && result.value(u"state"_s).toString()==u"applied"_s
                 && result.value(u"id"_s).toString()==m_nativeId;
-            if (!confirmed) exitCode=5;
+            const bool downloadFailed=!m_nativeOverflow && exitCode==6 && status==QProcess::NormalExit
+                && result.value(u"protocol"_s).toInt()==1
+                && result.value(u"state"_s).toString()==u"download-failed-before-install"_s
+                && result.value(u"id"_s).toString()==m_nativeId;
+            if (downloadFailed) {
+                m_failureReason=tr("No se pudieron descargar todos los paquetes. No se inició la instalación. Comprueba los servidores y vuelve a comprobar las actualizaciones.");
+            } else if (!confirmed) exitCode=5;
             offer=confirmed && exitCode==0 && status==QProcess::NormalExit && result.value(u"offer"_s).toBool();
             if (exitCode==0 && status==QProcess::NormalExit) appendLog(tr("Actualización comprobada.")+u'\n');
             else appendLog(tr("No se pudo confirmar la actualización. Se comprobará el estado de nuevo.")+u'\n');
