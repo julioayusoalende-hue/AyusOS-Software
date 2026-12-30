@@ -70,6 +70,8 @@ hash=$(sha256sum "$root/repo/ayus-plan-test-fixture-2.0-1-any.pkg.tar.zst" | awk
 # this disposable repo is missing, but the installed local DB is intact.
 # Only checkupdates' private signed index may refresh during this preview.
 pacman -Q > "$root/before"
+find /var/lib/pacman/local -type f -print0 | sort -z | xargs -0 sha256sum > "$root/local-tree-before"
+sha256sum /var/log/pacman.log > "$root/log-before"
 rm -f -- /var/lib/pacman/sync/ayus-plan-lab.db /var/lib/pacman/sync/ayus-plan-lab.db.sig
 runuser -u ayus-test -- env HOME=/home/ayus-test LC_ALL=C /usr/bin/pacman -Q > "$root/old-query" 2> "$root/old-query.err"
 grep -Fx "warning: database file for 'ayus-plan-lab' does not exist (use '-Sy' to download)" "$root/old-query.err"
@@ -80,6 +82,9 @@ cmp "$root/before" "$root/local-query"
 runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-plan.json"
 cat "$out/repo-plan.json"
 test ! -e /var/lib/pacman/sync/ayus-plan-lab.db && test ! -e /var/lib/pacman/sync/ayus-plan-lab.db.sig
+find /var/lib/pacman/local -type f -print0 | sort -z | xargs -0 sha256sum > "$root/local-tree-after"
+cmp "$root/local-tree-before" "$root/local-tree-after"
+sha256sum -c "$root/log-before"
 printf 'AYUSOS_MISSING_SYSTEM_SYNC_DB_FRESH_SIGNED_PREVIEW_PASS\n'
 python - "$out/repo-plan.json" "$hash" <<'PY'
 import json,sys
@@ -123,8 +128,20 @@ rc=0
 runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-plan-custom-unreadable.json" || rc=$?
 test "$rc" = 5
 cat "$out/repo-plan-custom-unreadable.json"
-grep -F '"reason":"cannot-read-system"' "$out/repo-plan-custom-unreadable.json"
+# Pacman may recover names/versions from directory names without reading
+# desc; the signed solver must still fail closed when metadata is missing.
+grep -Eq '"reason":"(cannot-read-system|cannot-plan-upgrade)"' "$out/repo-plan-custom-unreadable.json"
+grep -F '"state":"unconfirmed"' "$out/repo-plan-custom-unreadable.json"
+test ! -e "$root/custom-db/sync/ayus-plan-lab.db"
+test ! -e "$root/custom-db/db.lck"
+test "$(stat -c %a "$root/custom-db/local/ayus-plan-test-fixture-1.0-1/desc")" = 0
 cp -a "$root/lab-normal.conf" /etc/pacman.conf
+find /var/lib/pacman/local -type f -print0 | sort -z | xargs -0 sha256sum > "$root/local-tree-after-custom"
+cmp "$root/local-tree-before" "$root/local-tree-after-custom"
+sha256sum -c "$root/log-before"
+test ! -e /var/lib/pacman/sync/ayus-plan-lab.db
+cmp "$root/before" "$root/after"
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = '1.0'
 echo AYUSOS_RESOLVED_CUSTOM_DB_AND_LOCAL_READ_FAILURE_PASS
 # A live database lock means stop, never clear it or present stale results.
 ( set -o noclobber; printf 'ayus-plan-lab\n' > "$lock" )

@@ -1,0 +1,46 @@
+name: Validate exact 0.1.4 local inventory stage (test only)
+on:
+  push:
+    branches: [dot/mirror-local-inventory-artifact-lab]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    container: cachyos/cachyos:latest
+    timeout-minutes: 18
+    steps:
+      - name: Install same disposable runtime and test dependencies
+        run: |
+          sed -i '/^\[options\]/a DisableSandboxNetwork' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed base-devel git python qt6-base qt6-declarative qt6-svg qt6-tools appstream-qt pacman pacman-contrib gnupg flatpak ostree elfutils vulkan-headers xorg-server-xvfb xorg-xauth xdotool libx11 imagemagick tesseract tesseract-data-eng tesseract-data-spa ttf-dejavu
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52842741670
+          artifact-ids: 18278869668
+          merge-multiple: true
+          path: candidate
+      - name: Install exact already compiled and tested stage
+        run: |
+          set -Eeuo pipefail
+          cd candidate
+          sha256sum --check software-stage.sha256
+          sha256sum software-stage.tar.gz
+          tar -xzf software-stage.tar.gz -C /
+          useradd --create-home ayus-test
+          install -d -o ayus-test -g ayus-test /tmp/ayusos-gui-smoke
+      - name: Full real signed Pacman lab, missing system index, local failure and transactions
+        run: bash tests/ayus_plan_real_lab.sh /tmp/ayusos-gui-smoke
+      - name: Real signed Flatpak preview and permission change
+        run: bash tests/ayus_flatpak_real_lab.sh /tmp/ayusos-gui-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ayusos-software-exact-local-inventory-lab
+          path: /tmp/ayusos-gui-smoke
+          if-no-files-found: ignore
