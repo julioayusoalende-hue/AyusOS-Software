@@ -9,7 +9,7 @@
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki">Wiki y ayuda</a> ·
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Software/tree/ayusos-development">Desarrollo</a>
   </p>
-  <img alt="Estado: estable 0.1.2" src="https://img.shields.io/badge/estado-estable%200.1.2-green">
+  <img alt="Estado: estable 0.1.3" src="https://img.shields.io/badge/estado-estable%200.1.3-green">
   <img alt="Licencia GPL v3 o posterior" src="https://img.shields.io/badge/licencia-GPL--3.0%2B-blue">
 </div>
 
@@ -49,7 +49,7 @@ La sencillez de uso de gestores gráficos como Pamac es una referencia para la e
 
 La confirmación ordinaria debe ser sencilla. Las excepciones, como cambios de permisos, recetas comunitarias que requieren revisión, conflictos de paquetes o reinicios del equipo, deben tratarse con claridad. Automatizar no significa aceptar cualquier cambio sin comprobarlo ni eliminar las posibilidades de recuperación.
 
-## Versión estable 0.1.2
+## Versión estable 0.1.3
 
 > **Disponible en AyusOS Rolling mediante la actualización firmada del sistema.** No es necesario reinstalar ni instalar manualmente el fork.
 
@@ -57,11 +57,13 @@ La versión 0.1.1 completó la identidad visual de AyusOS y corrige los avisos d
 
 La versión 0.1.2 permite abrir Actualizaciones y realizar una búsqueda con un solo clic en el icono de la bandeja, sin consultas duplicadas ni instalación automática. Adopta el icono oficial de AyusOS Icons también con Papirus Teal y se integra con Centro de Control 1.0.0-12 o posterior. Tras actualizar, cierra y vuelve a iniciar sesión para cargar la nueva bandeja.
 
+La versión 0.1.3 recupera automáticamente las descargas del CDN oficial de CachyOS usando alternativas HTTPS oficiales cuando corresponde, sin cambiar la configuración de Pacman. Las firmas y la propuesta exacta siguen siendo obligatorias. Si no puede descargar ningún paquete de la propuesta, se detiene antes de instalar y ofrece volver a comprobar; no reintenta transacciones ya iniciadas. [42 pruebas y laboratorio firmado](https://github.com/julioayusoalende-hue/AyusOS-Software/actions/runs/52808435225) · [Prueba real en Plasma](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52809502762).
+
 El apartado Mantenimiento separa la limpieza de caché, las dependencias huérfanas y los componentes Flatpak sin uso de la actualización normal. Se mantiene la revisión de recetas AUR cuando procede, la comprobación de firmas y espacio, la confirmación de las intervenciones sensibles y el aplazamiento voluntario de reinicios de equipo o servicios compatibles.
 
 El código está fijado a una revisión propia y las actualizaciones de CachyOS Package Installer no sustituyen nuestro fork directamente. Se incorporarán solo mejoras revisadas y compatibles.
 
-[Compilación y pruebas de la 0.1.2](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52290297860) · [Prueba real en Plasma Wayland](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52290334477) · [Migración y recuperación en Wayland](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52037959165) · [Publicación firmada 0.1.2](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52296219089) · [Código de AyusOS](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/d7568e1330baaa8436cf312495c2bfdbf896192e).
+[Compilación y pruebas de la 0.1.2](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52290297860) · [Prueba real en Plasma Wayland](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52290334477) · [Migración y recuperación en Wayland](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52037959165) · [Publicación firmada 0.1.3](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52816308590) · [Actualización pública 0.1.3](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52816639572) · [Código de AyusOS](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/7d20d7de319b412c0a629ffb8e2ca93646e175b6).
 
 ## Descargas y ayuda
 
