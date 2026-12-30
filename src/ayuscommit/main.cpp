@@ -147,6 +147,27 @@ void captureError(void* ctx,alpm_loglevel_t level,const char* format,va_list arg
     }
 }
 
+struct IndexObservation {
+    bool retrieving=false, failed=false, diagnostic=false;
+};
+void captureIndexEvent(void* ctx,alpm_event_t* event) noexcept {
+    auto& observed=*static_cast<IndexObservation*>(ctx);
+    if (event->type==ALPM_EVENT_DB_RETRIEVE_START) observed.retrieving=true;
+    else if (event->type==ALPM_EVENT_DB_RETRIEVE_DONE) observed.retrieving=false;
+    else if (event->type==ALPM_EVENT_DB_RETRIEVE_FAILED) { observed.retrieving=false; observed.failed=true; }
+}
+void captureIndexError(void* ctx,alpm_loglevel_t level,const char* format,va_list args) noexcept {
+    if ((level & ALPM_LOG_ERROR)==0 || !format) return;
+    auto& observed=*static_cast<IndexObservation*>(ctx);
+    if (!observed.retrieving) return;
+    char buffer[2048]{};
+    va_list copy;
+    va_copy(copy,args);
+    std::vsnprintf(buffer,sizeof(buffer),format,copy);
+    va_end(copy);
+    if (ayusos::indexRetrievalError(buffer)) observed.diagnostic=true;
+}
+
 bool addPackageFallbacks(alpm_handle_t* h,const ayusos::ConfigContract& contract,const pi::alpm::Plan& plan) {
     std::set<std::string> repositories;
     for (const auto& row:plan.add) repositories.insert(row.repository);
@@ -196,8 +217,19 @@ struct LockedUpgrade {
         auto* h=owner->m_raw.get();
         if (!configure(h,*contract) || alpm_option_set_questioncb(h,reject,&asked)!=0)
             return fail("policy");
-        if (alpm_db_update(h,alpm_get_syncdbs(h),0)<0 || asked) {
-            std::fprintf(stderr,"AyusOS: no se pudo actualizar el índice (%s). No se inició la instalación; comprueba los mirrors y vuelve a preparar la propuesta.\n",alpm_strerror(alpm_errno(h)));
+        IndexObservation index;
+        if (alpm_option_set_eventcb(h,captureIndexEvent,&index)!=0) return fail("eventos de índice");
+        if (alpm_option_set_logcb(h,captureIndexError,&index)!=0) {
+            alpm_option_set_eventcb(h,nullptr,nullptr);
+            return fail("registro de índice");
+        }
+        const int refresh=alpm_db_update(h,alpm_get_syncdbs(h),0);
+        const auto refreshError=alpm_errno(h);
+        alpm_option_set_eventcb(h,nullptr,nullptr);
+        alpm_option_set_logcb(h,nullptr,nullptr);
+        if (refresh<0 || asked) {
+            std::fprintf(stderr,"AyusOS: no se pudo actualizar el índice (%s). No se inició la instalación; vuelve a preparar la propuesta.\n",alpm_strerror(refreshError));
+            if (refresh<0 && !asked && index.diagnostic && (index.failed || refreshError==ALPM_ERR_RETRIEVE || refreshError==ALPM_ERR_LIBCURL)) return 7;
             return 5;
         }
         for (auto* n=alpm_get_syncdbs(h); n; n=n->next) {

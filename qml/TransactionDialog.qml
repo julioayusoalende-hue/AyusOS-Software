@@ -17,9 +17,10 @@ Dialog {
     readonly property bool awaitsNotice: upgrade && Backend.updateNotice.checking
     readonly property bool failedSilently: phase === Transaction.Finished && !tx.success && tx.failureReason.length === 0
     property bool showLog: false
+    property bool mirrorCenterUnavailable: false
 
     visible: phase !== Transaction.Idle
-    onVisibleChanged: if (visible) showLog = false
+    onVisibleChanged: if (visible) { showLog = false; mirrorCenterUnavailable = false }
     closePolicy: Popup.NoAutoClose
     maxWidth: 640
 
@@ -377,6 +378,18 @@ Dialog {
                 color: root.tx.success ? Look.accent : Look.danger
                 font.pixelSize: Look.fontTitle
                 font.weight: Font.DemiBold
+            }
+
+            PillButton {
+                objectName: "ayusMirrorRepairTransaction"
+                visible: root.tx.mirrorRepairSuggested
+                enabled: !Backend.ayusChecking && !Backend.ayusPreparing
+                text: root.mirrorCenterUnavailable ? qsTr("Centro de Control no disponible") : qsTr("Reparar servidores oficiales…")
+                tone: "soft"
+                onClicked: {
+                    if (Backend.openAyusMirrorRepair()) root.tx.dismiss()
+                    else root.mirrorCenterUnavailable = true
+                }
             }
 
             Muted {

@@ -255,9 +255,13 @@ def repository_plan(run=query) -> dict:
     """Verify the machine-readable libalpm preview; never execute its contents."""
     try:
         result = run(["/usr/bin/ayusos-software-plan"], timeout=270)
-        if result.returncode or len(result.stdout) > 8 * 1024 * 1024:
+        if len(result.stdout) > 8 * 1024 * 1024:
             raise ValueError("preview incomplete")
         report = json.loads(result.stdout)
+        if result.returncode:
+            if result.returncode == 5 and report == {"protocol":1,"state":"unconfirmed","reason":"repository-index-download"}:
+                return gate("failed", "No se pudo descargar el índice de paquetes. No se inició la instalación.", reason="repository-index-download")
+            raise ValueError("preview incomplete")
         if not isinstance(report, dict) or report.get("protocol") != 1 or report.get("state") != "ready":
             raise ValueError("invalid preview")
         plan = report.get("plan")

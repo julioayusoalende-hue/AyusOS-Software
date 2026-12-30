@@ -30,6 +30,12 @@ int main() {
     custom.lines[0].value="https://cdn77.cachyos.org/repo/x86_64_v3/cachyos-v3/";
     CHECK(packageFallbacks(custom,"cachyos-v3")==mirrors);
 
+    CHECK(indexRetrievalError("error: failed retrieving file 'cachyos-v3.db' from private.example : 404\n"));
+    CHECK(indexRetrievalError("failed retrieving file 'ayus-plan-lab.db.sig' from 127.0.0.1 : 404"));
+    CHECK(!indexRetrievalError("error: invalid or corrupted database (PGP signature)"));
+    CHECK(!indexRetrievalError("error: failed retrieving file 'package.pkg.tar.zst' from host"));
+    CHECK(!indexRetrievalError("other error failed retrieving file 'repo.db' from host"));
+
     CommitObservation recovered;
     recovered.retrieveStart(); recovered.logError(); recovered.retrieveDone(); recovered.mutationStart();
     CHECK(!recovered.incomplete(0,false));

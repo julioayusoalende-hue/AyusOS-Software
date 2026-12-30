@@ -72,6 +72,7 @@ class Transaction : public QObject {
     Q_PROPERTY(QString lastLine READ lastLine NOTIFY lastLineChanged FINAL)
     Q_PROPERTY(bool success READ success NOTIFY stateChanged FINAL)
     Q_PROPERTY(QString failureReason READ failureReason NOTIFY stateChanged FINAL)
+    Q_PROPERTY(bool mirrorRepairSuggested READ mirrorRepairSuggested NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool cancellable READ cancellable NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool isFlatpak READ isFlatpak NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool nativeAyus READ isNativeAyusFlatpak NOTIFY stateChanged FINAL)
@@ -115,6 +116,7 @@ class Transaction : public QObject {
     bool success() const { return m_success; }
     /// A plain explanation for well-known failures; empty when only the log can tell.
     QString failureReason() const { return m_failureReason; }
+    bool mirrorRepairSuggested() const { return m_state==Finished && !m_success && m_mirrorRepairSuggested; }
     /// A flatpak operation; it runs as the user and Flatpak asks for permission itself.
     bool isFlatpak() const;
     /// Only work done as the user can be stopped; pacman is never interrupted.
@@ -193,6 +195,7 @@ class Transaction : public QObject {
     QByteArray m_nativeOutput;
     bool m_helperStarted = false;  ///< pkexec let the helper through: a 126 or 127 is then not a refusal
     QString m_failureReason;
+    bool m_mirrorRepairSuggested=false;
     bool m_success                = false;
     bool m_quitOnLastWindowClosed = true;
 };

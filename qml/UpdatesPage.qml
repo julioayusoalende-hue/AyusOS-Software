@@ -8,6 +8,8 @@ Item {
     signal openPackage(string name)
     signal reviewAur()
     property bool centerUnavailable: false
+    property bool mirrorCenterUnavailable: false
+    readonly property bool mirrorRepairSuggested: Backend.ayusIndexDownloadFailed || (preflight.repository_plan?.state === "failed" && preflight.repository_plan?.reason === "repository-index-download")
 
     readonly property var report: Backend.ayusUpdateStatus
     readonly property bool confirmed: report.state === "ready"
@@ -73,6 +75,14 @@ Item {
                 enabled: !root.busy && !root.transactionActive && !Backend.ayusPreparing
                 onClicked: Backend.checkAyusUpdates()
             }
+        }
+        PillButton {
+            objectName: "ayusMirrorRepairIndex"
+            visible: root.mirrorRepairSuggested && !root.transactionActive
+            enabled: !root.busy && !Backend.ayusPreparing
+            text: root.mirrorCenterUnavailable ? qsTr("Centro de Control no disponible") : qsTr("Reparar servidores oficiales…")
+            tone: "soft"
+            onClicked: root.mirrorCenterUnavailable = !Backend.openAyusMirrorRepair()
         }
         PlainText {
             width: pageHeader.width
@@ -259,6 +269,6 @@ Item {
         title: root.busy ? qsTr("Buscando actualizaciones…")
             : root.confirmed ? qsTr("Tu sistema está al día.")
             : qsTr("No se ha podido confirmar el estado.")
-        text: !root.busy && !root.confirmed ? qsTr("Pulsa Comprobar para obtener una lista actualizada.") : ""
+        text: !root.busy && !root.confirmed ? (Backend.ayusIndexDownloadFailed ? qsTr("No se pudo descargar el índice. Revisa los servidores oficiales o vuelve a comprobar.") : qsTr("Pulsa Comprobar para obtener una lista actualizada.")) : ""
     }
 }

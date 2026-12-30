@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ayusplan.hpp"
 #include "ayusconfigcontract.hpp"
+#include "ayusmirrorfallback.hpp"
 #include "pi/pacman_conf.hpp"
 
 #include <QCoreApplication>
@@ -96,7 +97,8 @@ int main(int argc, char** argv) {
     const auto check = run(QStringLiteral("/usr/bin/checkupdates"), {QStringLiteral("--nocolor")}, env, 180000);
     if (!check.valid || (check.code != 0 && check.code != 2) ||
         (check.code == 2 && !check.output.trimmed().isEmpty()) || !check.error.trimmed().isEmpty())
-        return fail(QStringLiteral("cannot-refresh-preview-db"));
+        return fail(check.valid && check.code != 0 && ayusos::indexRetrievalError(check.error.toStdString())
+            ? QStringLiteral("repository-index-download") : QStringLiteral("cannot-refresh-preview-db"));
 
     const auto localPath = QFileInfo(QDir(actualDb).filePath(QStringLiteral("local"))).canonicalFilePath();
     if (localPath.isEmpty() || QFileInfo(QDir(tmp.path()).filePath(QStringLiteral("local"))).canonicalFilePath() != localPath)

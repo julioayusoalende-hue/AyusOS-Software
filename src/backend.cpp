@@ -70,6 +70,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
             || ayusChecking() || (m_ayusFailedAt && m_ayusUpdateStatus.value(u"checked_at"_s).toLongLong() <= m_ayusFailedAt)) {
             m_ayusUpdateStatus = {};
         }
+        if (m_ayusUpdateStatus.value(u"state"_s).toString()==u"ready"_s) m_ayusIndexDownloadFailed=false;
         if (!m_ayusPreflightReport.isEmpty() && m_ayusUpdateStatus != m_ayusPreflightInput) {
             m_ayusPreflightReport = {};
             emit ayusPreflightChanged();
@@ -86,10 +87,13 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     });
     connect(&m_ayusCheck, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
         m_ayusFailedAt = (exit != QProcess::NormalExit || code != 0) ? QDateTime::currentSecsSinceEpoch() : 0;
+        m_ayusIndexDownloadFailed=exit==QProcess::NormalExit && code==19;
+        emit ayusUpdateStatusChanged();
         readAyusUpdateStatus();
     });
     connect(&m_ayusCheck, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
         m_ayusFailedAt = QDateTime::currentSecsSinceEpoch();
+        m_ayusIndexDownloadFailed=false;
         m_ayusUpdateStatus = {};
         emit ayusUpdateStatusChanged();
     });
@@ -210,6 +214,18 @@ bool Backend::openAyusReviews() {
     return QProcess::startDetached(u"/usr/bin/ayusos-control-center"_s, QStringList{});
 }
 
+bool Backend::openAyusMirrorRepair() {
+    if (ayusChecking() || ayusPreparing()) return false;
+    if (m_transaction.state()==Transaction::Finished) {
+        if (!m_transaction.mirrorRepairSuggested()) return false;
+    } else if (m_transaction.state()==Transaction::Idle) {
+        const auto plan=m_ayusPreflightReport.value(u"repository_plan"_s).toMap();
+        if (!m_ayusIndexDownloadFailed && !(plan.value(u"state"_s).toString()==u"failed"_s &&
+            plan.value(u"reason"_s).toString()==u"repository-index-download"_s)) return false;
+    } else return false;
+    return QProcess::startDetached(u"/usr/bin/ayusos-control-center"_s,{u"--repair-official-mirrors"_s});
+}
+
 void Backend::checkAyusUpdates() {
     if (ayusChecking() || ayusPreparing() || m_transaction.state() == Transaction::Running || m_transaction.state() == Transaction::Planning
         || m_transaction.state() == Transaction::Confirm) {
@@ -219,6 +235,7 @@ void Backend::checkAyusUpdates() {
     m_ayusPreflightReport = {};
     emit ayusPreflightChanged();
     m_ayusFailedAt = 0;
+    m_ayusIndexDownloadFailed=false;
     emit ayusUpdateStatusChanged();
     m_ayusCheck.setStandardInputFile(QProcess::nullDevice());
     m_ayusCheck.setStandardOutputFile(QProcess::nullDevice());

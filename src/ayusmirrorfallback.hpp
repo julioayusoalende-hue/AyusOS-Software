@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "ayusconfigcontract.hpp"
+#include <string_view>
 
 namespace ayusos {
 // The actual failure involved a single, known vendor CDN. Never infer mirror
@@ -32,6 +33,35 @@ inline std::vector<std::string> packageFallbacks(const ConfigContract& config,
     // Do not change already-ranked lists, even other official mirrors.
     if (servers.size()!=1 || (servers[0]!=cdn && servers[0]!=cdn+"/")) return {};
     return {"https://download.cachyos.org"+path,"https://mirror.cachyos.org"+path};
+}
+
+// C-locale Pacman/libalpm retrieval diagnostic, not a generic sync error.
+// Never retain or present the source URL. Only use this as a UI/phase hint,
+// never as permission to edit configuration or weaken signature checks.
+inline bool indexRetrievalError(std::string_view text) noexcept {
+    constexpr std::string_view prefix="failed retrieving file '";
+    while (!text.empty()) {
+        const auto newline=text.find('\n');
+        auto line=text.substr(0,newline);
+        if (line.starts_with("error: ")) line.remove_prefix(7);
+        if (line.starts_with(prefix)) {
+            line.remove_prefix(prefix.size());
+            const auto end=line.find("' from ");
+            if (end!=std::string_view::npos) {
+                auto name=line.substr(0,end);
+                if (name.ends_with(".sig")) name.remove_suffix(4);
+                if (name.ends_with(".db")) {
+                    name.remove_suffix(3);
+                    if (!name.empty() && name.size()<=128 &&
+                        name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_+")==std::string_view::npos)
+                        return true;
+                }
+            }
+        }
+        if (newline==std::string_view::npos) break;
+        text.remove_prefix(newline+1);
+    }
+    return false;
 }
 
 struct CommitObservation {

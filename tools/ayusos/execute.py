@@ -25,9 +25,9 @@ def invoke(argv, timeout=None):
     # Never apply a deadline to a process that can be installing packages.
     result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             env={**os.environ, "PATH": "/usr/bin"}, timeout=timeout)
-    if (result.returncode == 6 and not result.stdout
+    if (result.returncode in (6,7) and not result.stdout
             and argv[:2] == ["/usr/bin/pkexec", LIB+"software-commit"] and len(argv) == 4):
-        raise PreTransactionDownloadError("package retrieval")
+        raise PreTransactionDownloadError("index retrieval" if result.returncode==7 else "package retrieval")
     if result.returncode or len(result.stdout) > 8*1024*1024:
         raise ValueError("process")
     data = json.loads(result.stdout)
@@ -71,7 +71,10 @@ def stages(tokens, report):
 
 
 def run(tokens, call=invoke):
-    actions = stages(tokens, call(["/usr/bin/python3", "-I", LIB+"software-preflight.py"], 430))
+    report=call(["/usr/bin/python3", "-I", LIB+"software-preflight.py"],430)
+    if report.get("repository_plan",{}).get("state")=="failed" and report.get("repository_plan",{}).get("reason")=="repository-index-download":
+        raise PreTransactionDownloadError("index retrieval")
+    actions=stages(tokens,report)
     for label, expected, args in actions:
         print("Actualizando", label, file=sys.stderr, flush=True)
         result = call(args)
@@ -146,13 +149,13 @@ def main(tokens):
                 hints = None
         applied = False
         success = False
-        download_failed = False
+        download_failed = None
         verified = False
         try:
             run(tokens)
             applied = True
-        except PreTransactionDownloadError:
-            download_failed = True
+        except PreTransactionDownloadError as exc:
+            download_failed = str(exc)
         finally:
             # A partial installation still needs verification. Never replace
             # the original failure with a diagnostic failure.
@@ -177,8 +180,9 @@ def main(tokens):
             except Exception:
                 print("Revisión de reinicios sin confirmar. Consulta la bandeja.", file=sys.stderr)
     if download_failed and verified:
-        print(json.dumps({"protocol":1, "state":"download-failed-before-install", "id":identity}))
-        return 6
+        index=download_failed=="index retrieval"
+        print(json.dumps({"protocol":1,"state":"index-download-failed-before-install" if index else "download-failed-before-install","id":identity}))
+        return 7 if index else 6
     if not success:
         return 5
     print(json.dumps({"protocol": 1, "state": "applied", "id": identity, "offer": offer}))

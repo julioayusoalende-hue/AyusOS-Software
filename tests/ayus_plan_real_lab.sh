@@ -251,3 +251,27 @@ cmp "$root/pre-exhausted" "$root/post-exhausted"
 test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 4.0
 test ! -e "$lock"
 echo AYUSOS_MIRRORS_EXHAUSTED_PRETRANSACTION_REPORTED
+
+# An approved signed plan exists, but neither configured server can now serve
+# its repository index. A refresh failure is distinct from a package download
+# or a hook failure and must never lead to a retry of the old approval.
+sleep 1
+rm -f "$root/http/primary/ayus-plan-lab.db" "$root/http/secondary/ayus-plan-lab.db"
+pacman -Q >"$root/pre-index-failure"
+rc=0
+runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-index-unavailable-plan.json" || rc=$?
+test "$rc" = 5
+grep -F '"reason":"repository-index-download"' "$out/repo-index-unavailable-plan.json"
+# Remove only the disposable local sync index to force remote retrieval rather
+# than an If-Modified-Since cache response. No installed-package state changes.
+rm -f /var/lib/pacman/sync/ayus-plan-lab.db /var/lib/pacman/sync/ayus-plan-lab.db.sig
+rc=0
+"$helper" "$id" "$digest" > "$out/repo-index-unavailable-result" 2> "$out/repo-index-unavailable.log" || rc=$?
+test "$rc" = 7
+test ! -s "$out/repo-index-unavailable-result"
+grep -F 'No se inició la instalación' "$out/repo-index-unavailable.log"
+pacman -Q >"$root/post-index-failure"
+cmp "$root/pre-index-failure" "$root/post-index-failure"
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 4.0
+test ! -e "$lock"
+echo AYUSOS_REPOSITORY_INDEX_DOWNLOAD_PRETRANSACTION_REPORTED

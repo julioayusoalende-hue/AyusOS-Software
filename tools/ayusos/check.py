@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -13,6 +14,14 @@ import time
 
 SOURCES = ("packages", "aur", "flatpak")
 HELPERS = ("paru", "yay", "pikaur")
+
+
+class RepositoryIndexDownloadError(ValueError):
+    """A fixed C-locale package database retrieval failure, not a trust error."""
+
+
+def index_retrieval_error(stderr):
+    return bool(re.search(r"(?m)^(?:error: )?failed retrieving file '[A-Za-z0-9_+\-]{1,128}\.db(?:\.sig)?' from ",stderr))
 
 
 def preferences(path):
@@ -46,6 +55,8 @@ def collect(options, call=query, exists=os.path.isfile):
         result = call(["/usr/bin/checkupdates","--nocolor"],timeout,CHECKUPDATES_DB=db)
     if result.returncode not in (0,2) or result.stderr.strip() or (
             (result.returncode == 2) != (not result.stdout.strip())):
+        if result.returncode not in (0,2) and index_retrieval_error(result.stderr):
+            raise RepositoryIndexDownloadError("repository index download")
         raise ValueError("Pacman")
     groups = {"packages":result.stdout.splitlines(), "aur":[], "flatpak":[]}
     if "NoAUR" not in options:
@@ -136,5 +147,7 @@ if __name__=="__main__":
         publish(state,config)
     except BlockingIOError:
         sys.exit(17)
+    except RepositoryIndexDownloadError:
+        sys.exit(19)
     except (OSError,ValueError,IndexError,KeyError,TypeError,subprocess.SubprocessError):
         sys.exit("No se pudo confirmar la lista de actualizaciones.")

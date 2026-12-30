@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import subprocess
-from check import collect, publish, preferences
+from check import collect, publish, preferences, RepositoryIndexDownloadError
 from gui_status import status
 
 
@@ -36,6 +36,17 @@ class Checker(unittest.TestCase):
             self.assertEqual(status(self.state)["state"],"unconfirmed")
             self.assertEqual((self.state/"last_updates_check").read_text(),"linux 1 -> 2\n")
             self.assertEqual(self.check([reply(2),reply(1),self.flat])["count"],0)
+
+    def test_only_actual_index_error_is_typed(self):
+        self.check(self.ok)
+        err="error: failed retrieving file 'cachyos-v3.db' from cdn77.cachyos.org : The requested URL returned error: 404"
+        with self.assertRaises(RepositoryIndexDownloadError):
+            self.check([reply(1,"",err)])
+        self.assertEqual(status(self.state)["state"],"unconfirmed")
+        for stderr in ("invalid or corrupted database (PGP signature)","failed retrieving file 'package.pkg.tar.zst' from host", "unrelated"):
+            with self.assertRaises(ValueError) as exc:
+                self.check([reply(1,"",stderr)])
+            self.assertNotIsInstance(exc.exception,RepositoryIndexDownloadError)
 
     def test_no_cache(self):
         with self.assertRaises(ValueError):

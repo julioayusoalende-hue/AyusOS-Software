@@ -54,6 +54,27 @@ class Execution(unittest.TestCase):
                 execute.invoke(["/usr/bin/ayusos-flatpak-plan","--apply-user-plan",self.tokens[3]])
             self.assertNotIsInstance(err.exception,execute.PreTransactionDownloadError)
 
+    def test_index_failure_from_preflight_stops_before_all_stages(self):
+        calls=[]
+        report=self.report.copy()
+        report["repository_plan"]=dict(state="failed",reason="repository-index-download")
+        def call(args,timeout=None):
+            calls.append(args)
+            return report
+        with self.assertRaisesRegex(execute.PreTransactionDownloadError,"index retrieval"):
+            execute.run(self.tokens,call)
+        self.assertEqual(len(calls),1)
+
+    def test_index_exit_is_specific_to_commit_helper(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        with patch.object(execute.subprocess,"run",return_value=CompletedProcess([],7,b"")):
+            with self.assertRaisesRegex(execute.PreTransactionDownloadError,"index retrieval"):
+                execute.invoke(["/usr/bin/pkexec",execute.LIB+"software-commit",*self.tokens[:2]])
+            with self.assertRaises(ValueError) as exc:
+                execute.invoke(["/usr/bin/ayusos-flatpak-plan","--apply-user-plan",self.tokens[3]])
+            self.assertNotIsInstance(exc.exception,execute.PreTransactionDownloadError)
+
     def test_duplicate(self):
         scopes = self.report['flatpak_plan']['scopes']
         scopes.append(scopes[0])

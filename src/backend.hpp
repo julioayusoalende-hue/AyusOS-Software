@@ -39,6 +39,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged FINAL)
     Q_PROPERTY(QVariantMap ayusUpdateStatus READ ayusUpdateStatus NOTIFY ayusUpdateStatusChanged FINAL)
     Q_PROPERTY(bool ayusChecking READ ayusChecking NOTIFY ayusCheckingChanged FINAL)
+    Q_PROPERTY(bool ayusIndexDownloadFailed READ ayusIndexDownloadFailed NOTIFY ayusUpdateStatusChanged FINAL)
     Q_PROPERTY(int ayusUpdateCount READ ayusUpdateCount NOTIFY ayusUpdateStatusChanged FINAL)
     Q_PROPERTY(QVariantMap ayusPreflight READ ayusPreflight NOTIFY ayusPreflightChanged FINAL)
     Q_PROPERTY(bool ayusPreparing READ ayusPreparing NOTIFY ayusPreparingChanged FINAL)
@@ -88,6 +89,8 @@ class Backend : public QObject {
     Q_INVOKABLE void readAyusUpdateStatus();
     Q_INVOKABLE void checkAyusUpdates();
     Q_INVOKABLE bool openAyusReviews();
+    Q_INVOKABLE bool openAyusMirrorRepair();
+    bool ayusIndexDownloadFailed() const { return m_ayusIndexDownloadFailed; }
     Q_INVOKABLE void prepareAyusUpdate();
     Q_INVOKABLE void launchNativeAyusFlatpak();
     Q_INVOKABLE void acknowledgeAyusNews();
@@ -198,6 +201,7 @@ class Backend : public QObject {
     QProcess m_ayusCheck;
     QVariantMap m_ayusUpdateStatus;
     qint64 m_ayusFailedAt = 0;
+    bool m_ayusIndexDownloadFailed=false;
     QTimer m_ayusStatusPoll;
     QProcess m_ayusPreflightProcess;
     QTimer m_ayusPreflightDeadline;

@@ -118,6 +118,16 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(cache_check(lambda args, timeout: SimpleNamespace(returncode=0, stdout="relative\n"))["state"], "failed")
 
 
+    def test_typed_index_failure_only(self):
+        import subprocess,json
+        typed=dict(protocol=1,state="unconfirmed",reason="repository-index-download")
+        result=subprocess.CompletedProcess([],5,json.dumps(typed),"")
+        outcome=repository_plan(lambda args,timeout:result)
+        self.assertEqual(outcome.get("reason"),"repository-index-download")
+        for reason in ("cannot-refresh-preview-db","system-unavailable","unsupported-resolved-config"):
+            result.stdout=json.dumps(dict(protocol=1,state="unconfirmed",reason=reason))
+            self.assertNotIn("reason",repository_plan(lambda args,timeout:result))
+
     def test_exact_repository_plan(self):
         plan = [1, "a"*64, "b"*64, [["sample", "1-1", "2-1", "core", "any", "c"*64]], [], 0]
         identity = hashlib.sha256(json.dumps(plan, separators=(",", ":")).encode()).hexdigest()
