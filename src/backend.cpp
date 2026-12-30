@@ -90,6 +90,7 @@ Backend::Backend(IconProvider* icons, QObject* parent)
     });
     connect(&m_ayusStatusReader, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
         m_ayusUpdateStatus = {};
+        m_ayusIndexDownloadFailed=false;
         emit ayusUpdateStatusChanged();
     });
     connect(&m_ayusCheck, &QProcess::stateChanged, this, [this](QProcess::ProcessState) {
@@ -225,7 +226,7 @@ bool Backend::openAyusReviews() {
 }
 
 bool Backend::openAyusMirrorRepair() {
-    if (ayusChecking() || ayusPreparing()) return false;
+    if (ayusChecking() || ayusPreparing() || m_ayusUpdateStatus.value(u"state"_s).toString()==u"busy"_s) return false;
     if (m_transaction.state()==Transaction::Finished) {
         if (!m_transaction.mirrorRepairSuggested()) return false;
     } else if (m_transaction.state()==Transaction::Idle) {

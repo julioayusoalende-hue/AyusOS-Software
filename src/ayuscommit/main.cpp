@@ -159,7 +159,8 @@ void captureIndexEvent(void* ctx,alpm_event_t* event) noexcept {
 void captureIndexError(void* ctx,alpm_loglevel_t level,const char* format,va_list args) noexcept {
     if ((level & ALPM_LOG_ERROR)==0 || !format) return;
     auto& observed=*static_cast<IndexObservation*>(ctx);
-    if (!observed.retrieving) return;
+    // This callback is installed only around alpm_db_update. A fixed
+    // retrieval diagnostic may arrive immediately before/after its event.
     char buffer[2048]{};
     va_list copy;
     va_copy(copy,args);

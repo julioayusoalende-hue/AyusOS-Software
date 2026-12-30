@@ -261,12 +261,22 @@ pacman -Q >"$root/pre-index-failure"
 rc=0
 runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-index-unavailable-plan.json" || rc=$?
 test "$rc" = 5
+cat "$out/repo-index-unavailable-plan.json"
 grep -F '"reason":"repository-index-download"' "$out/repo-index-unavailable-plan.json"
+install -d -o ayus-test -g ayus-test "$root/failure-state" "$root/failure-settings/arch-update"
+printf 'NoAUR\nNoFlatpak\n' > "$root/failure-settings/arch-update/arch-update.conf"
+rc=0
+runuser -u ayus-test -- env HOME=/home/ayus-test XDG_STATE_HOME="$root/failure-state" XDG_CONFIG_HOME="$root/failure-settings" /usr/bin/python3 -I /usr/lib/ayusos/software-check.py || rc=$?
+test "$rc" = 19
+grep -F 'repository-index-download' "$root/failure-state/arch-update/last_updates_failure"
+echo AYUSOS_REAL_CHECKER_INDEX_DIAGNOSTIC_PASS
 # Remove only the disposable local sync index to force remote retrieval rather
 # than an If-Modified-Since cache response. No installed-package state changes.
 rm -f /var/lib/pacman/sync/ayus-plan-lab.db /var/lib/pacman/sync/ayus-plan-lab.db.sig
 rc=0
 "$helper" "$id" "$digest" > "$out/repo-index-unavailable-result" 2> "$out/repo-index-unavailable.log" || rc=$?
+cat "$out/repo-index-unavailable.log"
+echo "Index refresh helper exit=$rc"
 test "$rc" = 7
 test ! -s "$out/repo-index-unavailable-result"
 grep -F 'No se inició la instalación' "$out/repo-index-unavailable.log"

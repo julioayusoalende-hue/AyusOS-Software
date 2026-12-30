@@ -64,6 +64,25 @@ class Checker(unittest.TestCase):
         self.assertEqual(self.check(self.ok)["count"],1)
         self.assertNotIn("failure",status(self.state))
 
+    def test_hidden_wrapper_failure_probes_private_db_only(self):
+        calls=[]
+        def call(args,timeout,**env):
+            calls.append((args,timeout,env))
+            if len(calls)==1:
+                return reply(1,"","==> ERROR: Cannot fetch updates\n")
+            self.assertEqual(args[:5],["/usr/bin/fakeroot","--","/usr/bin/pacman","-Sy","--disable-sandbox-filesystem"])
+            self.assertEqual(args[5:],["--dbpath",calls[0][2]["CHECKUPDATES_DB"],"--logfile","/dev/null"])
+            self.assertLessEqual(timeout,30)
+            return reply(1,"","error: failed retrieving file 'cachyos-v3.db' from mirror : 404")
+        with self.assertRaises(RepositoryIndexDownloadError):
+            collect({},call,lambda _:False)
+        self.assertEqual(len(calls),2)
+        for diagnostic in (reply(0),reply(1,"","error: invalid or corrupted database (PGP signature)")):
+            replies=iter([reply(1,"","==> ERROR: Cannot fetch updates\n"),diagnostic])
+            with self.assertRaises(ValueError) as exc:
+                collect({},lambda *a,**kw:next(replies),lambda _:False)
+            self.assertNotIsInstance(exc.exception,RepositoryIndexDownloadError)
+
     def test_no_cache(self):
         with self.assertRaises(ValueError):
             self.check([reply(1)])

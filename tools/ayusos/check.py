@@ -24,6 +24,13 @@ def index_retrieval_error(stderr):
     return bool(re.search(r"(?m)^(?:error: )?failed retrieving file '[A-Za-z0-9_+\-]{1,128}\.db(?:\.sig)?' from ",stderr))
 
 
+def hidden_refresh_error(stderr):
+    # checkupdates deliberately suppresses Pacman's stderr for this generic
+    # failure. Reproduce only that refresh inside its private database,
+    # never refresh the real sync DB or turn a successful diagnostic into consent.
+    return any(line.strip() in ("==> ERROR: Cannot fetch updates", "==> ERROR: Cannot fetch updates.") for line in stderr.splitlines())
+
+
 def preferences(path):
     options = {}
     try:
@@ -53,10 +60,18 @@ def collect(options, call=query, exists=os.path.isfile):
     timeout = int(options.get("UpdateCheckTimeout", 120))
     with tempfile.TemporaryDirectory() as db:
         result = call(["/usr/bin/checkupdates","--nocolor"],timeout,CHECKUPDATES_DB=db)
+        typed=result.returncode not in (0,2) and index_retrieval_error(result.stderr)
+        if result.returncode not in (0,2) and not typed and hidden_refresh_error(result.stderr):
+            try:
+                diagnostic=call(["/usr/bin/fakeroot","--","/usr/bin/pacman","-Sy","--disable-sandbox-filesystem",
+                                 "--dbpath",db,"--logfile","/dev/null"],min(timeout,30))
+                typed=diagnostic.returncode!=0 and index_retrieval_error(diagnostic.stderr)
+            except (OSError,subprocess.SubprocessError):
+                pass
+        if typed:
+            raise RepositoryIndexDownloadError("repository index download")
     if result.returncode not in (0,2) or result.stderr.strip() or (
             (result.returncode == 2) != (not result.stdout.strip())):
-        if result.returncode not in (0,2) and index_retrieval_error(result.stderr):
-            raise RepositoryIndexDownloadError("repository index download")
         raise ValueError("Pacman")
     groups = {"packages":result.stdout.splitlines(), "aur":[], "flatpak":[]}
     if "NoAUR" not in options:

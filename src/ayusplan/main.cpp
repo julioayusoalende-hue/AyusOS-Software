@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 
 #include <unistd.h>
+#include <algorithm>
 #include <cstdio>
 
 namespace {
@@ -96,9 +97,25 @@ int main(int argc, char** argv) {
     env.insert(QStringLiteral("CHECKUPDATES_DB"), tmp.path());
     const auto check = run(QStringLiteral("/usr/bin/checkupdates"), {QStringLiteral("--nocolor")}, env, 180000);
     if (!check.valid || (check.code != 0 && check.code != 2) ||
-        (check.code == 2 && !check.output.trimmed().isEmpty()) || !check.error.trimmed().isEmpty())
-        return fail(check.valid && check.code != 0 && ayusos::indexRetrievalError(check.error.toStdString())
-            ? QStringLiteral("repository-index-download") : QStringLiteral("cannot-refresh-preview-db"));
+        (check.code == 2 && !check.output.trimmed().isEmpty()) || !check.error.trimmed().isEmpty()) {
+        bool typed=check.valid && check.code!=0 && check.code!=2 && ayusos::indexRetrievalError(check.error.toStdString());
+        if (check.valid && check.code!=0 && check.code!=2 && !typed) {
+            // pacman-contrib intentionally hides the Pacman diagnostic. Only
+            // on this exact wrapper failure reproduce its private DB refresh,
+            // never the system DB, and never continue a failed preview.
+            const auto lines=check.error.split('\n');
+            const bool hidden=std::ranges::any_of(lines,[](const QByteArray& line) {
+                return line.trimmed()=="==> ERROR: Cannot fetch updates" || line.trimmed()=="==> ERROR: Cannot fetch updates.";
+            });
+            if (hidden) {
+                const auto probe=run(QStringLiteral("/usr/bin/fakeroot"),{QStringLiteral("--"),pacman,
+                    QStringLiteral("-Sy"),QStringLiteral("--disable-sandbox-filesystem"),QStringLiteral("--dbpath"),tmp.path(),
+                    QStringLiteral("--logfile"),QStringLiteral("/dev/null")},env,30000);
+                typed=probe.valid && probe.code!=0 && ayusos::indexRetrievalError(probe.error.toStdString());
+            }
+        }
+        return fail(typed ? QStringLiteral("repository-index-download") : QStringLiteral("cannot-refresh-preview-db"));
+    }
 
     const auto localPath = QFileInfo(QDir(actualDb).filePath(QStringLiteral("local"))).canonicalFilePath();
     if (localPath.isEmpty() || QFileInfo(QDir(tmp.path()).filePath(QStringLiteral("local"))).canonicalFilePath() != localPath)
