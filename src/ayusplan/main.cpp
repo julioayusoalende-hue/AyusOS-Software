@@ -78,8 +78,7 @@ int main(int argc, char** argv) {
     const QString conf = QStringLiteral("/usr/bin/pacman-conf");
     const QString pacman = QStringLiteral("/usr/bin/pacman");
     const auto configBefore = run(conf, {}, env, 10000);
-    const auto localBefore = run(pacman, {QStringLiteral("-Q")}, env, 20000);
-    if (!good(configBefore) || !good(localBefore) || localBefore.output.trimmed().isEmpty())
+    if (!good(configBefore))
         return fail(QStringLiteral("cannot-read-system"));
     const auto configText=configBefore.output.toStdString();
     const auto contract=ayusos::inspectResolvedConfig(configText);
@@ -89,6 +88,16 @@ int main(int argc, char** argv) {
     auto actualDb = QString::fromStdString(config.db_path);
     if (config.root_dir != "/" || !QDir::isAbsolutePath(actualDb) || locked(actualDb))
         return fail(QStringLiteral("system-unavailable"));
+    const QFileInfo localDir(QDir(actualDb).filePath(QStringLiteral("local")));
+    const QFileInfo localVersion(QDir(localDir.filePath()).filePath(QStringLiteral("ALPM_DB_VERSION")));
+    const auto localPath = localDir.canonicalFilePath();
+    if (!localDir.isDir() || !localDir.isReadable() || localPath.isEmpty() ||
+        !localVersion.isFile() || !localVersion.isReadable())
+        return fail(QStringLiteral("cannot-read-system"));
+    const auto localArgs=ayusos::localInventoryArguments(actualDb);
+    const auto localBefore=run(pacman,localArgs,env,20000);
+    if (!good(localBefore) || !ayusos::validLocalInventory(localBefore.output))
+        return fail(QStringLiteral("cannot-read-system"));
 
     // checkupdates uses a separate, private sync DB (see checkupdates(8)),
     // pointing its local directory at the real read-only package inventory.
@@ -117,8 +126,7 @@ int main(int argc, char** argv) {
         return fail(typed ? QStringLiteral("repository-index-download") : QStringLiteral("cannot-refresh-preview-db"));
     }
 
-    const auto localPath = QFileInfo(QDir(actualDb).filePath(QStringLiteral("local"))).canonicalFilePath();
-    if (localPath.isEmpty() || QFileInfo(QDir(tmp.path()).filePath(QStringLiteral("local"))).canonicalFilePath() != localPath)
+    if (QFileInfo(QDir(tmp.path()).filePath(QStringLiteral("local"))).canonicalFilePath() != localPath)
         return fail(QStringLiteral("preview-local-db-mismatch"));
 
     config.db_path = tmp.path().toStdString();
@@ -129,9 +137,10 @@ int main(int argc, char** argv) {
 
     // The live database or config could have changed while computing the
     // preview. Do not silently use the result in that case.
-    const auto localAfter = run(pacman, {QStringLiteral("-Q")}, env, 20000);
+    const auto localAfter = run(pacman, localArgs, env, 20000);
     const auto configAfter = run(conf, {}, env, 10000);
-    if (locked(actualDb) || !same(localBefore,localAfter) || !same(configBefore,configAfter)
+    if (locked(actualDb) || QFileInfo(localDir.filePath()).canonicalFilePath()!=localPath ||
+        !same(localBefore,localAfter) || !same(configBefore,configAfter)
         || identity!=ayusos::configIdentity(configAfter.output,config.gpg_dir))
         return fail(QStringLiteral("system-changed"));
 

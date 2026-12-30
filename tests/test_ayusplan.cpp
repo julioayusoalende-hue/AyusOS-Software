@@ -7,6 +7,18 @@ using namespace ayusos;
 #define CHECK(expression) do { if (!(expression)) { std::cerr << __LINE__ << ": " #expression "\n"; std::exit(1); } } while (false)
 
 int main() {
+    CHECK(validLocalInventory("pkg-a 1:2.0+r10-1\npkg-b 3.2-1\n"));
+    CHECK(validLocalInventory("pkg-a 1%2-1\n"));
+    CHECK(!validLocalInventory(""));
+    CHECK(!validLocalInventory("pkg-a 1-1"));
+    CHECK(!validLocalInventory("pkg-a 1-1\npkg-a 2-1\n"));
+    CHECK(!validLocalInventory("warning: database file\n"));
+    CHECK(!validLocalInventory("pkg-a 1-1\n\n"));
+    CHECK(!validLocalInventory("pkg-a 1\t2\n"));
+    CHECK(!validLocalInventory("pkg-a  2-1\n"));
+    const auto args=localInventoryArguments(QStringLiteral("/srv/custom db/"));
+    CHECK(args.size()==9 && args[1]==QStringLiteral("/dev/null") &&
+          args[5]==QStringLiteral("/srv/custom db/") && args.last()==QStringLiteral("-Q"));
     const auto conf = sha256("config");
     const auto installed = sha256("versions");
     pi::alpm::Plan plan;

@@ -11,6 +11,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QFile>
 #include <QFileInfo>
 
@@ -44,6 +45,39 @@ inline bool validToken(const QString& value) {
     // names, controls, whitespace, and arbitrary unbounded metadata.
     static const QRegularExpression token(QStringLiteral("^[A-Za-z0-9@._+~:-]{1,256}$"));
     return token.match(value).hasMatch() && !value.startsWith(u'-');
+}
+
+// A local-only Pacman query must not load the configured sync repositories:
+// an absent sync index emits a warning even for an otherwise valid -Q.
+// This fixed invocation only reads an already validated local DBPath;
+// package and repository signature enforcement is separate and unchanged.
+inline QStringList localInventoryArguments(const QString& dbPath) {
+    return {QStringLiteral("--config"), QStringLiteral("/dev/null"),
+            QStringLiteral("--root"), QStringLiteral("/"),
+            QStringLiteral("--dbpath"), dbPath,
+            QStringLiteral("--logfile"), QStringLiteral("/dev/null"), QStringLiteral("-Q")};
+}
+
+inline bool validLocalInventory(const QByteArray& inventory) {
+    // pacman -Q emits exactly one name and version per line (C locale).
+    // Keep the original bytes for the plan digest; no lossy normalization.
+    if (inventory.isEmpty() || !inventory.endsWith('\n') || inventory.size()>8*1024*1024)
+        return false;
+    QSet<QByteArray> seen;
+    const auto lines=inventory.chopped(1).split('\n');
+    for (const auto& line:lines) {
+        const auto sep=line.indexOf(' ');
+        if (sep<=0 || sep==line.size()-1 || line.indexOf(' ',sep+1)>=0) return false;
+        const auto name=line.left(sep);
+        const auto version=line.mid(sep+1);
+        if (!validToken(QString::fromLatin1(name)) || seen.contains(name) ||
+            std::ranges::any_of(version,[](char c) {
+                const auto byte=static_cast<unsigned char>(c);
+                return byte<=32 || byte==127;
+            })) return false;
+        seen.insert(name);
+    }
+    return !seen.isEmpty();
 }
 
 // Canonical plan includes config and local database inventory digests, the

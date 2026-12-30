@@ -66,9 +66,21 @@ pacman -Syy --noconfirm ayus-plan-test-fixture
 test "$(pacman -Q ayus-plan-test-fixture)" == 'ayus-plan-test-fixture 1.0-1'
 build 2.0
 hash=$(sha256sum "$root/repo/ayus-plan-test-fixture-2.0-1-any.pkg.tar.zst" | awk '{print $1}')
-# Preserve the real installed inventory and file content: preview must never mutate them.
+# Reproduce the actual freshly repaired mirror: the system sync index for
+# this disposable repo is missing, but the installed local DB is intact.
+# Only checkupdates' private signed index may refresh during this preview.
 pacman -Q > "$root/before"
+rm -f -- /var/lib/pacman/sync/ayus-plan-lab.db /var/lib/pacman/sync/ayus-plan-lab.db.sig
+runuser -u ayus-test -- env HOME=/home/ayus-test LC_ALL=C /usr/bin/pacman -Q > "$root/old-query" 2> "$root/old-query.err"
+grep -Fx "warning: database file for 'ayus-plan-lab' does not exist (use '-Sy' to download)" "$root/old-query.err"
+cmp "$root/before" "$root/old-query"
+runuser -u ayus-test -- env HOME=/home/ayus-test LC_ALL=C /usr/bin/pacman --config /dev/null --root / --dbpath /var/lib/pacman/ --logfile /dev/null -Q > "$root/local-query" 2> "$root/local-query.err"
+test ! -s "$root/local-query.err"
+cmp "$root/before" "$root/local-query"
 runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-plan.json"
+cat "$out/repo-plan.json"
+test ! -e /var/lib/pacman/sync/ayus-plan-lab.db && test ! -e /var/lib/pacman/sync/ayus-plan-lab.db.sig
+printf 'AYUSOS_MISSING_SYSTEM_SYNC_DB_FRESH_SIGNED_PREVIEW_PASS\n'
 python - "$out/repo-plan.json" "$hash" <<'PY'
 import json,sys
 report=json.load(open(sys.argv[1]))
@@ -82,6 +94,38 @@ pacman -Q > "$root/after"
 cmp "$root/before" "$root/after"
 test "$(cat /usr/share/ayus-plan-test-fixture/value)" == '1.0'
 [[ ! -e "$lock" && ! -L "$lock" ]]
+# Resolved custom DBPath must be queried rather than silently falling back to
+# the default inventory. Still read-only: the privileged engine refuses a
+# nonstandard DB for installation. A genuinely unreadable local DB fails.
+cp -a /etc/pacman.conf "$root/lab-normal.conf"
+install -d -m755 "$root/custom-db" "$root/custom-db/sync"
+cp -a /var/lib/pacman/local "$root/custom-db/local"
+sed -i "/^Architecture/a DBPath = $root/custom-db/" /etc/pacman.conf
+runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-plan-custom-db.json"
+python - "$out/repo-plan-custom-db.json" "$out/repo-plan.json" <<'PYLOCAL'
+import json,sys
+custom,default=(json.load(open(p)) for p in sys.argv[1:])
+assert custom["state"]=="ready" and custom["plan"][2:]==default["plan"][2:], custom
+assert custom["plan"][1]!=default["plan"][1] and custom["id"]!=default["id"], custom
+PYLOCAL
+test ! -e "$root/custom-db/sync/ayus-plan-lab.db"
+# A missing or unreadable local DB must not turn into a ready empty snapshot.
+mv "$root/custom-db/local/ALPM_DB_VERSION" "$root/custom-version"
+rc=0
+runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-plan-custom-missing.json" || rc=$?
+test "$rc" = 5
+cat "$out/repo-plan-custom-missing.json"
+grep -F '"reason":"cannot-read-system"' "$out/repo-plan-custom-missing.json"
+test ! -e "$root/custom-db/local/ALPM_DB_VERSION"
+mv "$root/custom-version" "$root/custom-db/local/ALPM_DB_VERSION"
+chmod 000 "$root/custom-db/local/ayus-plan-test-fixture-1.0-1/desc"
+rc=0
+runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-plan-custom-unreadable.json" || rc=$?
+test "$rc" = 5
+cat "$out/repo-plan-custom-unreadable.json"
+grep -F '"reason":"cannot-read-system"' "$out/repo-plan-custom-unreadable.json"
+cp -a "$root/lab-normal.conf" /etc/pacman.conf
+echo AYUSOS_RESOLVED_CUSTOM_DB_AND_LOCAL_READ_FAILURE_PASS
 # A live database lock means stop, never clear it or present stale results.
 ( set -o noclobber; printf 'ayus-plan-lab\n' > "$lock" )
 owned_lock=true

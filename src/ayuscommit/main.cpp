@@ -255,9 +255,9 @@ struct LockedUpgrade {
             row.sha256=alpm_pkg_get_sha256sum(p);
             if (prev) row.previous_version=alpm_pkg_get_version(prev);
         }
-        const auto local=query(u"/usr/bin/pacman"_s,{u"-Q"_s});
+        const auto local=query(u"/usr/bin/pacman"_s,ayusos::localInventoryArguments(QString::fromStdString(cfg.db_path)));
         const auto exact=ayusos::exactPlan(plan,identity,ayusos::sha256(local));
-        if (plan.add.empty() || local.isEmpty() || !exact || exact->value(u"id"_s).toString()!=id ||
+        if (plan.add.empty() || !ayusos::validLocalInventory(local) || !exact || exact->value(u"id"_s).toString()!=id ||
             !notices(cfg,news) || identity!=ayusos::configIdentity(raw,cfg.gpg_dir) || raw!=query(u"/usr/bin/pacman-conf"_s) || asked)
             return fail("proposal changed");
         // The signed databases and exact plan have already been checked.
