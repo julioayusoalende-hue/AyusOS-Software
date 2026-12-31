@@ -85,7 +85,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git show e817aa7bf669f0c7bf3220997da8e0dea7e279b9:src/softwaretray.cpp > /tmp/old-tray.cpp
+          git -c safe.directory="$GITHUB_WORKSPACE" show e817aa7bf669f0c7bf3220997da8e0dea7e279b9:src/softwaretray.cpp > /tmp/old-tray.cpp
           g++ -std=c++23 -O2 /tmp/old-tray.cpp $(pkg-config --cflags --libs Qt6Widgets) -o /tmp/ayusos-software-tray-before
           mv /usr/lib/ayusos/software-restart /usr/lib/ayusos/software-restart.ayusos-test-backup
           trap 'mv -f /usr/lib/ayusos/software-restart.ayusos-test-backup /usr/lib/ayusos/software-restart' EXIT
