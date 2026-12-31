@@ -1,0 +1,94 @@
+name: Restart review race (exact staged artifact test only)
+on:
+  push:
+    branches: [dot/restart-review-lock-lab]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repeat-only-restart:
+    runs-on: ubuntu-latest
+    container: cachyos/cachyos:latest
+    steps:
+      - name: Install disposable GUI lab dependencies
+        run: |
+          sed -i '/^\[options\]/a DisableSandboxNetwork' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed base-devel git curl python unzip qt6-base xorg-server-xvfb xorg-xauth xdotool imagemagick ttf-dejavu
+      - uses: actions/checkout@v7
+      - name: Verify and install only exact staged tray and restart helper
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/julioayusoalende-hue/AyusOS-Software/actions/artifacts/18347961273/zip' -o /tmp/stage.zip
+          echo '3ed8f9a3f6f0066f58b6a8ef2ba136f4b69b3075b2affccd0a207e6f85099599  /tmp/stage.zip' | sha256sum -c
+          mkdir /tmp/stage
+          unzip -q /tmp/stage.zip -d /tmp/stage
+          cd /tmp/stage
+          sha256sum -c software-stage.sha256
+          tar -xzf software-stage.tar.gz usr/bin/ayusos-software-tray usr/lib/ayusos/software-restart
+          install -D -m755 usr/bin/ayusos-software-tray /usr/bin/ayusos-software-tray
+          install -D -m755 usr/lib/ayusos/software-restart /usr/lib/ayusos/software-restart
+          ldd /usr/bin/ayusos-software-tray | tee /tmp/tray-ldd
+          ! grep -q 'not found' /tmp/tray-ldd
+          useradd --create-home ayus-test
+          install -d -o ayus-test -g ayus-test /tmp/ayusos-gui-smoke
+      - name: Reproduce and correct real post-update restart review race
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Software/e817aa7bf669f0c7bf3220997da8e0dea7e279b9/src/softwaretray.cpp' -o /tmp/old-tray.cpp
+          test "$(git hash-object /tmp/old-tray.cpp)" = 66b48a7117d1becaa9139606e934c7c1563baa93
+          g++ -std=c++23 -O2 /tmp/old-tray.cpp $(pkg-config --cflags --libs Qt6Widgets) -o /tmp/ayusos-software-tray-before
+          mv /usr/lib/ayusos/software-restart /usr/lib/ayusos/software-restart.ayusos-test-backup
+          trap 'mv -f /usr/lib/ayusos/software-restart.ayusos-test-backup /usr/lib/ayusos/software-restart' EXIT
+          cat >/usr/lib/ayusos/software-restart <<'PY'
+          #!/usr/bin/python3 -I
+          # Actual helper locks; no real system operations in Xvfb container.
+          import importlib.machinery
+          import importlib.util
+          import os
+          import sys
+          from pathlib import Path
+          loader = importlib.machinery.SourceFileLoader("real_restart", "/usr/lib/ayusos/software-restart.ayusos-test-backup")
+          module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+          loader.exec_module(module)
+          root = Path(os.environ["XDG_STATE_HOME"])
+          mode = (root / "mode").read_text().strip()
+          action, = sys.argv[1:]
+          # Retain exact production private file and flock guards, mock only
+          # systemd/pacman observations impossible in this container.
+          module.idle = lambda: None
+          module.migrated = lambda: False
+          module.pending = lambda directory: dict(services={}, reboot=mode == "recommended")
+          if action != "pending":
+              rc = 5
+          else:
+              try:
+                  if mode == "error":
+                      raise ValueError("fixture diagnostic")
+                  if mode == "malformed":
+                      print("unexpected-fixture-output")
+                      rc = 0
+                  else:
+                      rc = module.main(action)
+              except BlockingIOError:
+                  rc = 17
+              except (OSError, ValueError, KeyError):
+                  rc = 5
+          with (root / "review.log").open("a") as log:
+              log.write(f"{action}={rc}\n")
+          sys.exit(rc)
+          PY
+          chmod 755 /usr/lib/ayusos/software-restart
+          install -d -o ayus-test -g ayus-test /tmp/ayusos-gui-smoke/restart-review
+          runuser -u ayus-test -- env HOME=/home/ayus-test xvfb-run -a -s '-screen 0 1280x900x24' bash tests/ayus_restart_review_race.sh /tmp/ayusos-gui-smoke/restart-review
+
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restart-review-exact-race
+          path: /tmp/ayusos-gui-smoke/restart-review
+          if-no-files-found: ignore
