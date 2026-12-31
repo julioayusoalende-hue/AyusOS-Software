@@ -3,6 +3,8 @@
 // repository URL or executable from the caller.
 #include "ayusconfigcontract.hpp"
 #include "ayusmirrorfallback.hpp"
+#include "ayuspartial.hpp"
+#include <pwd.h>
 #include "ayusplan.hpp"
 #include "pi/update_notice.hpp"
 #include <QCoreApplication>
@@ -111,8 +113,18 @@ void reject(void* ctx,alpm_question_t* q) noexcept {
     std::fprintf(stderr,"libalpm question rejected: %u\n",static_cast<unsigned>(q->type));
 }
 
+struct CommitContext {
+    ayusos::CommitObservation observation;
+    std::vector<ayusos::RangePackage> packages;
+};
+struct RetryState {
+    ayusos::PartialQuarantine quarantine;
+    std::vector<std::string> filenames;
+    bool attempted=false;
+};
+
 void captureEvent(void* ctx,alpm_event_t* event) noexcept {
-    auto& observed=*static_cast<ayusos::CommitObservation*>(ctx);
+    auto& observed=static_cast<CommitContext*>(ctx)->observation;
     switch (event->type) {
     case ALPM_EVENT_PKG_RETRIEVE_START: observed.retrieveStart(); break;
     case ALPM_EVENT_PKG_RETRIEVE_DONE: observed.retrieveDone(); break;
@@ -127,7 +139,8 @@ void captureEvent(void* ctx,alpm_event_t* event) noexcept {
 
 void captureError(void* ctx,alpm_loglevel_t level,const char* format,va_list args) noexcept {
     if ((level & ALPM_LOG_ERROR)==0) return;
-    auto& observed=*static_cast<ayusos::CommitObservation*>(ctx);
+    auto& context=*static_cast<CommitContext*>(ctx);
+    auto& observed=context.observation;
     observed.logError();
     // Never print arbitrary log text: private source URLs may contain
     // credentials. Extract only a numeric HTTP status from curl's fixed
@@ -138,6 +151,11 @@ void captureError(void* ctx,alpm_loglevel_t level,const char* format,va_list arg
     va_copy(copy,args);
     std::vsnprintf(buffer,sizeof(buffer),format,copy);
     va_end(copy);
+    const auto rangeFile=ayusos::rangeErrorFilename(buffer);
+    if (!rangeFile.empty()) {
+        for (auto& package:context.packages)
+            if (package.filename==rangeFile) package.rangeFailure=true;
+    }
     static constexpr char needle[]="requested URL returned error: ";
     if (const char* status=std::strstr(buffer,needle)) {
         status+=sizeof(needle)-1;
@@ -185,6 +203,26 @@ bool addPackageFallbacks(alpm_handle_t* h,const ayusos::ConfigContract& contract
     return true;
 }
 
+// Recovery is limited to the exact default cache. Refuse custom cache paths,
+// and respect the configured sandbox identity; never alter its policy.
+std::optional<uid_t> standardCacheOwner(alpm_handle_t* h,const ayusos::ConfigContract& contract) {
+    const auto* dirs=alpm_option_get_cachedirs(h);
+    if (!dirs || dirs->next || !dirs->data) return {};
+    const std::string_view path=static_cast<const char*>(dirs->data);
+    if (path!="/var/cache/pacman/pkg/" && path!="/var/cache/pacman/pkg") return {};
+    uid_t owner=0;
+    bool seen=false;
+    for (const auto& line:contract.lines) {
+        if (line.section!="options" || line.key!="DownloadUser") continue;
+        if (seen) return {};
+        seen=true;
+        const passwd* pw=getpwnam(line.value.c_str());
+        if (!pw) return {};
+        owner=pw->pw_uid;
+    }
+    return owner;
+}
+
 struct TransactionLock {
     alpm_handle_t* h;
     ~TransactionLock() { alpm_trans_release(h); }
@@ -198,7 +236,7 @@ int fail(const char* reason) {
 
 namespace pi::alpm {
 struct LockedUpgrade {
-    static int run(const QString& id,const QString& news) {
+    static int run(const QString& id,const QString& news,RetryState& retry) {
         const auto raw=query(u"/usr/bin/pacman-conf"_s);
         auto contract=ayusos::inspectResolvedConfig(raw.toStdString());
         if (!contract || !contract->manualReasons.empty()) return fail("config");
@@ -243,12 +281,18 @@ struct LockedUpgrade {
         if (alpm_sync_sysupgrade(h,0)!=0 || asked || alpm_trans_prepare(h,&details)!=0 ||
             asked || alpm_trans_get_remove(h)) return fail("special transaction");
         Plan plan;
+        CommitContext context;
+        std::vector<std::string> filenames;
         for (auto* n=alpm_trans_get_add(h); n; n=n->next) {
             auto* p=static_cast<alpm_pkg_t*>(n->data);
             const auto* name=alpm_pkg_get_name(p);
             auto* prev=alpm_db_get_pkg(alpm_get_localdb(h),name);
             auto* db=alpm_pkg_get_db(p);
             if (!db || !alpm_pkg_get_arch(p) || !alpm_pkg_get_sha256sum(p)) return fail("metadata");
+            const char* filename=alpm_pkg_get_filename(p);
+            if (!filename) return fail("metadata filename");
+            filenames.emplace_back(filename);
+            context.packages.push_back({filename,false});
             auto& row=plan.add.emplace_back(name,alpm_pkg_get_version(p),false,prev!=nullptr);
             row.repository=alpm_db_get_name(db);
             row.architecture=alpm_pkg_get_arch(p);
@@ -260,15 +304,19 @@ struct LockedUpgrade {
         if (plan.add.empty() || !ayusos::validLocalInventory(local) || !exact || exact->value(u"id"_s).toString()!=id ||
             !notices(cfg,news) || identity!=ayusos::configIdentity(raw,cfg.gpg_dir) || raw!=query(u"/usr/bin/pacman-conf"_s) || asked)
             return fail("proposal changed");
+        std::ranges::sort(filenames);
+        if (retry.attempted && filenames!=retry.filenames) return fail("proposal filenames changed");
         // The signed databases and exact plan have already been checked.
         // Add only in-memory alternatives for packages from the exact vendor
         // CDN. The same ALPM transaction handles retrieval, hashes and signatures;
-        // never launch a second commit, refresh a different plan or downgrade.
+        // never launch a second commit on the same ALPM transaction or downgrade.
+        // A typed pre-transaction range failure can only restart from a newly
+        // validated exact plan in a fresh handle, once.
         if (!addPackageFallbacks(h,*contract,plan)) return fail("alternativas de descarga no disponibles");
         alpm_logaction(h,"AyusOS","approved %s\n",id.toLatin1().constData());
-        ayusos::CommitObservation observed;
-        if (alpm_option_set_eventcb(h,captureEvent,&observed)!=0) return fail("eventos");
-        if (alpm_option_set_logcb(h,captureError,&observed)!=0) {
+        auto& observed=context.observation;
+        if (alpm_option_set_eventcb(h,captureEvent,&context)!=0) return fail("eventos");
+        if (alpm_option_set_logcb(h,captureError,&context)!=0) {
             alpm_option_set_eventcb(h,nullptr,nullptr);
             return fail("registro");
         }
@@ -279,6 +327,18 @@ struct LockedUpgrade {
         if (observed.incomplete(committed,asked)) {
             const bool retrieveErrno=err==ALPM_ERR_RETRIEVE || err==ALPM_ERR_LIBCURL;
             if (observed.preTransactionFetchFailure(committed,asked,retrieveErrno)) {
+                // The old handle is still holding ALPM\x27s database lock. Move
+                // only the exact affected package partials, not signatures or
+                // other cache entries. No re-entry after any mutation or other error.
+                if (!retry.attempted && retrieveErrno && !observed.otherError) {
+                    const auto cacheOwner=standardCacheOwner(h,*contract);
+                    if (cacheOwner && retry.quarantine.moveAffected(context.packages,*cacheOwner)) {
+                        retry.filenames=filenames;
+                        retry.attempted=true;
+                        std::fprintf(stderr,"AyusOS: descarga parcial incompatible; se ha apartado de forma segura. Se comprobará la misma propuesta firmada y se descargará desde cero una sola vez.\n");
+                        return 8; // internal transition only, never exposed to the UI
+                    }
+                }
                 std::fprintf(stderr,"AyusOS: fallo de descarga antes de instalar paquetes (%s). No se inició la instalación. Comprueba los mirrors y vuelve a preparar la actualización completa.\n",alpm_strerror(err));
                 // Distinct failure, never an "applied" result. The unprivileged
                 // executor may offer a new check, not retry this transaction.
@@ -308,7 +368,16 @@ int main(int argc,char** argv) {
     const auto args=app.arguments();
     if (args.size()!=3 || !ayusos::validDigest(args.at(1)) || !ayusos::validDigest(args.at(2))) return 5;
     for (int sig:{SIGTERM,SIGINT,SIGHUP,SIGPIPE}) std::signal(sig, [](int){});
-    const int rc=pi::alpm::LockedUpgrade::run(args.at(1),args.at(2));
+    RetryState retry;
+    int rc=pi::alpm::LockedUpgrade::run(args.at(1),args.at(2),retry);
+    // The failed handle and its transaction lock have now been released.
+    // The ordinary entry point rechecks news, keys, configuration, local DB,
+    // signed sync databases, package SHA and exact approved plan before apply.
+    if (rc==8 && retry.attempted) {
+        rc=pi::alpm::LockedUpgrade::run(args.at(1),args.at(2),retry);
+        if (rc==0) retry.quarantine.cleanupSuccess();
+    }
+    if (rc==8) rc=5;
     if (rc==0) std::printf("{\"protocol\":1,\"state\":\"applied\",\"id\":\"%s\"}\n",args.at(1).toLatin1().constData());
     return rc;
 }

@@ -296,6 +296,154 @@ test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 4.0
 test ! -e "$lock"
 echo AYUSOS_MIRRORS_EXHAUSTED_PRETRANSACTION_REPORTED
 
+# HTTP range handling: same signed plan fails only while resuming a partial.
+# Test server prints only path/method/range on loopback; a range request
+# gets 416 and a fresh request returns exact signed payload.
+cp "$root/repo/"ayus-plan-test-fixture-5.0-1-any.pkg.tar.zst* "$root/http/secondary/"
+export range_test_archive=ayus-plan-test-fixture-5.0-1-any.pkg.tar.zst
+kill "$mirror_server_pid"; wait "$mirror_server_pid" || true
+python -u - "$root/http" >"$root/range-http.log" 2>&1 <<'PYRANGE' &
+import functools, http.server, os, sys
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if '.pkg.tar.' in self.path and not self.path.endswith('.sig'):
+            name=self.path.rsplit('/',1)[-1]
+            print("PACKAGE",name,"RANGE",self.headers.get("Range","NONE"),flush=True)
+            mode_file=os.path.join(sys.argv[1],"mode")
+            mode=open(mode_file).read().strip() if os.path.isfile(mode_file) else "range"
+            if mode=="always" or (mode=="range" and self.headers.get("Range")):
+                self.send_response(416); self.send_header("Content-Length","0"); self.end_headers(); return
+            if mode=="ignore" and self.headers.get("Range"):
+                # Deliberately send 200 and entire body; curl must not append it.
+                return super().do_GET()
+        return super().do_GET()
+handler=functools.partial(Handler,directory=sys.argv[1])
+with http.server.ThreadingHTTPServer(("127.0.0.1",0),handler) as server:
+    print("PORT",server.server_address[1],flush=True);server.serve_forever()
+PYRANGE
+mirror_server_pid=$!
+for _ in {1..100}; do
+  port=$(awk '/^PORT /{print $2;exit}' "$root/range-http.log")
+  [[ "$port" =~ ^[0-9]+$ ]] && break; sleep .1
+done
+[[ "$port" =~ ^[0-9]+$ ]]
+sed -i "/^Server = /d" /etc/pacman.conf
+printf 'Server = http://127.0.0.1:%s/secondary\n' "$port" >>/etc/pacman.conf
+prepare_range_plan(){
+  runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan >"$out/range-plan.json"
+  id=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$out/range-plan.json")
+}
+cache=/var/cache/pacman/pkg
+archive="$range_test_archive"
+test ! -e "$cache/$archive"
+# Actual bytes from the intended signed package; server deliberately refuses
+# resume even though the partial length itself is valid.
+head -c 100 "$root/repo/$archive" >"$cache/$archive.part"
+chmod 644 "$cache/$archive.part"
+printf 'unrelated sentinel' >"$cache/ayusos-unrelated-sentinel.pkg.tar.zst.part"
+sha256sum "$cache/ayusos-unrelated-sentinel.pkg.tar.zst.part" >"$root/unrelated.sha"
+prepare_range_plan
+"$helper" "$id" "$digest" >"$out/range-applied.json" 2>"$out/range-applied.log"
+cat "$out/range-applied.log"
+grep -F 'HTTP 416' "$out/range-applied.log"
+grep -F 'descarga parcial incompatible' "$out/range-applied.log"
+test "$(grep -Fc 'descarga parcial incompatible' "$out/range-applied.log")" = 1
+grep -F "PACKAGE $archive RANGE bytes=100-" "$root/range-http.log"
+grep -F "PACKAGE $archive RANGE NONE" "$root/range-http.log"
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 5.0
+sha256sum -c "$root/unrelated.sha"
+test ! -e "$lock"
+echo AYUSOS_HTTP416_EXACT_SIGNED_PLAN_RECOVERY_PASS
+# Next signed version on the same isolated checked repository.
+sleep 1
+build 6.0
+archive=ayus-plan-test-fixture-6.0-1-any.pkg.tar.zst
+cp -L "$root/repo/ayus-plan-lab.db" "$root/repo/ayus-plan-lab.db.sig" "$root/http/secondary/"
+cp "$root/repo/$archive"* "$root/http/secondary/"
+prepare_range_plan
+printf always >"$root/http/mode"
+pacman -Q >"$root/range-before"
+# No partial: not a resume error, never start an automatic second transaction.
+rc=0
+"$helper" "$id" "$digest" >"$out/range-no-part.json" 2>"$out/range-no-part.log" || rc=$?
+test "$rc" = 6
+if grep -F 'descarga parcial incompatible' "$out/range-no-part.log"; then exit 1; fi
+test ! -s "$out/range-no-part.json"
+pacman -Q | cmp - "$root/range-before"
+test ! -e "$lock"
+echo AYUSOS_HTTP416_NO_PART_NO_RETRY_PASS
+# All servers still fail after the one permitted fresh download.
+head -c 100 "$root/repo/$archive" >"$cache/$archive.part"
+chmod 644 "$cache/$archive.part"
+rc=0
+"$helper" "$id" "$digest" >"$out/range-exhausted.json" 2>"$out/range-exhausted.log" || rc=$?
+test "$rc" = 6
+test "$(grep -Fc 'descarga parcial incompatible' "$out/range-exhausted.log")" = 1
+test ! -s "$out/range-exhausted.json"
+pacman -Q | cmp - "$root/range-before"
+test ! -e "$lock"
+sha256sum -c "$root/unrelated.sha"
+echo AYUSOS_HTTP416_EXHAUSTED_ONE_RETRY_PASS
+# A custom cache may hold a partial, but recovery must not move it.
+install -d -m755 "$root/custom-cache"
+head -c 100 "$root/repo/$archive" >"$root/custom-cache/$archive.part"
+chmod 644 "$root/custom-cache/$archive.part"
+sha256sum "$root/custom-cache/$archive.part" >"$root/custom-part.sha"
+cp -a /etc/pacman.conf "$root/range-default.conf"
+sed -i "/^Architecture/a CacheDir = $root/custom-cache/" /etc/pacman.conf
+prepare_range_plan
+rc=0
+"$helper" "$id" "$digest" >"$out/range-custom.json" 2>"$out/range-custom.log" || rc=$?
+test "$rc" = 6
+if grep -F 'descarga parcial incompatible' "$out/range-custom.log"; then exit 1; fi
+sha256sum -c "$root/custom-part.sha"
+pacman -Q | cmp - "$root/range-before"
+cp -a "$root/range-default.conf" /etc/pacman.conf
+prepare_range_plan
+echo AYUSOS_HTTP416_CUSTOM_CACHE_NO_RETRY_PASS
+# Re-seed a partial and serve corrupt bytes on the fresh retrieval only:
+# real ALPM package SHA/signature rejection must not yield success.
+printf range >"$root/http/mode"
+head -c 100 "$root/repo/$archive" >"$cache/$archive.part"
+chmod 644 "$cache/$archive.part"
+cp "$root/http/secondary/$archive" "$root/original-archive"
+python - "$root/http/secondary/$archive" <<'PYBAD'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1]);b=bytearray(p.read_bytes());b[len(b)//2]^=1;p.write_bytes(b)
+PYBAD
+rc=0
+"$helper" "$id" "$digest" >"$out/range-bad.json" 2>"$out/range-bad.log" || rc=$?
+test "$rc" = 5
+test "$(grep -Fc 'descarga parcial incompatible' "$out/range-bad.log")" = 1
+test ! -s "$out/range-bad.json"
+pacman -Q | cmp - "$root/range-before"
+test ! -e "$lock"
+echo AYUSOS_HTTP416_BAD_HASH_REJECTED_PASS
+# The test mirror ignores Range (returns full HTTP200). Actual curl/ALPM
+# must either safely retry itself or use our once-only recovery, never
+# append a full package to a partial and bypass SHA/signature validation.
+rm -f -- "$cache/$archive" "$cache/$archive.sig" "$cache/$archive.part"
+cp "$root/original-archive" "$root/http/secondary/$archive"
+printf ignore >"$root/http/mode"
+range_log_start=$(wc -l <"$root/range-http.log")
+head -c 100 "$root/repo/$archive" >"$cache/$archive.part"
+chmod 644 "$cache/$archive.part"
+"$helper" "$id" "$digest" >"$out/range-ignored.json" 2>"$out/range-ignored.log"
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 6.0
+tail -n +"$((range_log_start+1))" "$root/range-http.log" >"$out/range-ignored-http.log"
+grep -F "PACKAGE $archive RANGE bytes=100-" "$out/range-ignored-http.log"
+grep -F "PACKAGE $archive RANGE NONE" "$out/range-ignored-http.log"
+test "$(grep -Fc 'descarga parcial incompatible' "$out/range-ignored.log" || true)" -le 1
+sha256sum -c "$root/unrelated.sha"
+test ! -e "$lock"
+echo AYUSOS_IGNORED_RANGE_SIGNED_INSTALL_PASS
+rm -f -- "$cache/ayusos-unrelated-sentinel.pkg.tar.zst.part"
+# Keep the separate index-unavailable test on a still-pending signed proposal.
+sleep 1
+build 7.0
+cp -L "$root/repo/ayus-plan-lab.db" "$root/repo/ayus-plan-lab.db.sig" "$root/http/secondary/"
+prepare_range_plan
 # An approved signed plan exists, but neither configured server can now serve
 # its repository index. A refresh failure is distinct from a package download
 # or a hook failure and must never lead to a retry of the old approval.
@@ -326,6 +474,6 @@ test ! -s "$out/repo-index-unavailable-result"
 grep -F 'No se inició la instalación' "$out/repo-index-unavailable.log"
 pacman -Q >"$root/post-index-failure"
 cmp "$root/pre-index-failure" "$root/post-index-failure"
-test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 4.0
+test "$(cat /usr/share/ayus-plan-test-fixture/value)" = 6.0
 test ! -e "$lock"
 echo AYUSOS_REPOSITORY_INDEX_DOWNLOAD_PRETRANSACTION_REPORTED

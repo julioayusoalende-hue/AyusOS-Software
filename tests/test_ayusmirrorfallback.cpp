@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ayusmirrorfallback.hpp"
+#include "ayuspartial.hpp"
 #include <iostream>
 #include <cstdlib>
 using namespace ayusos;
@@ -36,6 +37,25 @@ int main() {
     CHECK(!indexRetrievalError("error: failed retrieving file 'package.pkg.tar.zst' from host"));
     CHECK(!indexRetrievalError("other error failed retrieving file 'repo.db' from host"));
 
+    CHECK(rangeErrorFilename("failed retrieving file 'one-1-any.pkg.tar.zst' from example : The requested URL returned error: 416\n")=="one-1-any.pkg.tar.zst");
+    CHECK(rangeErrorFilename("error: failed retrieving file 'one-1-any.pkg.tar.zst' from example : HTTP server doesn't seem to support byte ranges. Cannot resume.")=="one-1-any.pkg.tar.zst");
+    CHECK(rangeErrorFilename("failed retrieving file 'one-1-any.pkg.tar.zst' from example : The requested URL returned error: 404").empty());
+    CHECK(rangeErrorFilename("generic error: The requested URL returned error: 416").empty());
+    CHECK(rangeErrorFilename("failed retrieving file 'one-1-any.pkg.tar.zst' from example : 416 extra").empty());
+    CHECK(packageArchiveName("one-1-any.pkg.tar.zst"));
+    CHECK(!packageArchiveName("../one-1-any.pkg.tar.zst"));
+    CHECK(!packageArchiveName("one-1-any.pkg.tar.zst.sig"));
+    CHECK(!packageArchiveName("one-1-any.pkg.tar.zst.part"));
+    CHECK(!packageArchiveName("some.db"));
+    struct stat partial{};
+    partial.st_mode=S_IFREG|0644; partial.st_nlink=1; partial.st_size=100; partial.st_uid=0;
+    CHECK(eligiblePartial(partial,42));
+    partial.st_uid=42; CHECK(eligiblePartial(partial,42));
+    partial.st_uid=43; CHECK(!eligiblePartial(partial,42)); partial.st_uid=0;
+    partial.st_mode=S_IFLNK|0777; CHECK(!eligiblePartial(partial,42));
+    partial.st_mode=S_IFREG|0666; CHECK(!eligiblePartial(partial,42));
+    partial.st_mode=S_IFREG|0644; partial.st_nlink=2; CHECK(!eligiblePartial(partial,42));
+    partial.st_nlink=1; partial.st_size=0; CHECK(!eligiblePartial(partial,42));
     CommitObservation recovered;
     recovered.retrieveStart(); recovered.logError(); recovered.retrieveDone(); recovered.mutationStart();
     CHECK(!recovered.incomplete(0,false));

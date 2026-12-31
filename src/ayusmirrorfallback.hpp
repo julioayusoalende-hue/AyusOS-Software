@@ -64,6 +64,27 @@ inline bool indexRetrievalError(std::string_view text) noexcept {
     return false;
 }
 
+// Match only fixed libalpm retrieval diagnostics, never emit URLs or arbitrary names.
+inline std::string_view rangeErrorFilename(std::string_view text) noexcept {
+    constexpr std::string_view prefix="failed retrieving file '";
+    if (text.starts_with("error: ")) text.remove_prefix(7);
+    if (!text.starts_with(prefix)) return {};
+    text.remove_prefix(prefix.size());
+    const auto end=text.find("' from ");
+    if (end==std::string_view::npos) return {};
+    const auto result=text.substr(0,end);
+    auto tail=text.substr(end+7);
+    const auto sep=tail.rfind(" : ");
+    if (sep==std::string_view::npos) return {};
+    tail.remove_prefix(sep+3);
+    if (tail.ends_with("\n")) tail.remove_suffix(1);
+    if (tail=="The requested URL returned error: 416" ||
+        tail=="HTTP server doesn't seem to support byte ranges. Cannot resume." ||
+        tail=="HTTP server does not seem to support byte ranges. Cannot resume." ||
+        tail=="Requested range was not delivered by the server") return result;
+    return {};
+}
+
 struct CommitObservation {
     bool retrieving=false, retrieved=false, retrieveFailed=false;
     bool started=false, downloadError=false, otherError=false;
