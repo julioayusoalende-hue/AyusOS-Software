@@ -2,7 +2,7 @@ name: AyusOS development (test only)
 
 on:
   push:
-    branches: [ayusos-development, ci/ayusos-native-update, feature/optional-restart, dot/final-review-f0b4586, dot/final-schedule-off-af18978, ci/legacy95-review, dot/tray-icon-refresh-ci, dot/mirror-recovery-lab, dot/guided-mirror-deeplink-lab, dot/mirror-local-inventory-lab, dot/http416-range-recovery-lab]
+    branches: [ayusos-development, ci/ayusos-native-update, feature/optional-restart, dot/final-review-f0b4586, dot/final-schedule-off-af18978, ci/legacy95-review, dot/tray-icon-refresh-ci, dot/mirror-recovery-lab, dot/guided-mirror-deeplink-lab, dot/mirror-local-inventory-lab, dot/http416-range-recovery-lab, dot/restart-review-lock-lab]
   pull_request:
     branches: [ayusos-development]
   workflow_dispatch:
@@ -80,6 +80,56 @@ jobs:
           useradd --create-home ayus-test
           install -d -o ayus-test -g ayus-test /tmp/ayusos-gui-smoke
           runuser -u ayus-test -- env HOME=/home/ayus-test xvfb-run -a -s '-screen 0 1280x900x24'               bash tests/ayus_gui_smoke.sh /tmp/ayusos-gui-smoke
+
+      - name: Reproduce and correct real post-update restart review race
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show e817aa7bf669f0c7bf3220997da8e0dea7e279b9:src/softwaretray.cpp > /tmp/old-tray.cpp
+          g++ -std=c++23 -O2 /tmp/old-tray.cpp $(pkg-config --cflags --libs Qt6Widgets) -o /tmp/ayusos-software-tray-before
+          mv /usr/lib/ayusos/software-restart /usr/lib/ayusos/software-restart.ayusos-test-backup
+          trap 'mv -f /usr/lib/ayusos/software-restart.ayusos-test-backup /usr/lib/ayusos/software-restart' EXIT
+          cat >/usr/lib/ayusos/software-restart <<'PY'
+          #!/usr/bin/python3 -I
+          # Actual helper locks; no real system operations in Xvfb container.
+          import importlib.machinery
+          import importlib.util
+          import os
+          import sys
+          from pathlib import Path
+          loader = importlib.machinery.SourceFileLoader("real_restart", "/usr/lib/ayusos/software-restart.ayusos-test-backup")
+          module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+          loader.exec_module(module)
+          root = Path(os.environ["XDG_STATE_HOME"])
+          mode = (root / "mode").read_text().strip()
+          action, = sys.argv[1:]
+          # Retain exact production private file and flock guards, mock only
+          # systemd/pacman observations impossible in this container.
+          module.idle = lambda: None
+          module.migrated = lambda: False
+          module.pending = lambda directory: dict(services={}, reboot=mode == "recommended")
+          if action != "pending":
+              rc = 5
+          else:
+              try:
+                  if mode == "error":
+                      raise ValueError("fixture diagnostic")
+                  if mode == "malformed":
+                      print("unexpected-fixture-output")
+                      rc = 0
+                  else:
+                      rc = module.main(action)
+              except BlockingIOError:
+                  rc = 17
+              except (OSError, ValueError, KeyError):
+                  rc = 5
+          with (root / "review.log").open("a") as log:
+              log.write(f"{action}={rc}\n")
+          sys.exit(rc)
+          PY
+          chmod 755 /usr/lib/ayusos/software-restart
+          install -d -o ayus-test -g ayus-test /tmp/ayusos-gui-smoke/restart-review
+          runuser -u ayus-test -- env HOME=/home/ayus-test xvfb-run -a -s '-screen 0 1280x900x24' bash tests/ayus_restart_review_race.sh /tmp/ayusos-gui-smoke/restart-review
 
       - name: Check from real tray activation (isolated Xvfb)
         shell: bash

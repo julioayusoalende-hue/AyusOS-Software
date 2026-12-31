@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <QDialog>
+#include <QElapsedTimer>
+#include <QThread>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QPushButton>
@@ -30,10 +32,37 @@ static int review(bool automatic) {
             u"No se pudo confirmar la operación. Revisa el estado desde la bandeja cuando termine cualquier actualización o mantenimiento."_s);
         return 1;
     };
-    QProcess probe;
-    probe.start(helper,{u"pending"_s});
-    if (!probe.waitForFinished(15000) || probe.exitStatus()!=QProcess::NormalExit || probe.exitCode()) return warning();
-    const auto actions=QString::fromUtf8(probe.readAllStandardOutput()).split(u'\n',Qt::SkipEmptyParts);
+    auto busy=[] {
+        QMessageBox::information(nullptr,u"AyusOS Software · Reinicios pendientes"_s,
+            u"Hay una comprobación, actualización o mantenimiento en curso. Puedes consultar los reinicios pendientes cuando termine, desde la bandeja."_s);
+        return 17;
+    };
+    // A verified update immediately starts another shared status check. Its
+    // consulta.lock can legitimately prevent the independent, guarded restart
+    // review. Retry ONLY the read-only pending query, never any restart/action.
+    QElapsedTimer elapsed;
+    elapsed.start();
+    constexpr qint64 maxWait=300000;
+    unsigned long pause=1000;
+    QStringList actions;
+    for (;;) {
+        QProcess probe;
+        probe.start(helper,{u"pending"_s});
+        if (!probe.waitForFinished(15000) || probe.exitStatus()!=QProcess::NormalExit) return warning();
+        if (probe.exitCode()==17) {
+            if (!automatic) return busy();
+            // The recommendations are persisted; a long-running operation
+            // leaves them available from the tray, without a false failure.
+            const auto remaining=maxWait-elapsed.elapsed();
+            if (remaining<=0) return 17;
+            QThread::msleep(qMin(pause,static_cast<unsigned long>(remaining)));
+            pause=qMin(pause*2,10000UL);
+            continue;
+        }
+        if (probe.exitCode()!=0) return warning();
+        actions=QString::fromUtf8(probe.readAllStandardOutput()).split(u'\n',Qt::SkipEmptyParts);
+        break;
+    }
     if (actions.isEmpty() && !automatic)
         QMessageBox::information(nullptr,u"AyusOS Software"_s,u"No hay avisos guardados vigentes. Puedes revisar otros servicios desde la bandeja."_s);
     if (actions.isEmpty()) return 0;
@@ -84,6 +113,7 @@ static int review(bool automatic) {
     box.resize(520,box.sizeHint().height());
     if (box.exec()!=QDialog::Accepted || selected.isEmpty()) return 0;
     const int rc=QProcess::execute(helper,{selected});
+    if (rc==17) return busy(); // No retry after explicit confirmation.
     if (rc && rc!=126) return warning();
     return 0;
 }
