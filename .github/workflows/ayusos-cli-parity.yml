@@ -1,4 +1,4 @@
-name: AyusOS HTTP416 native CLI parity (test only)
+name: AyusOS HTTP416 native CachyOS KVM CLI parity (test only)
 on:
   push:
     branches: [dot/http416-cli-parity]
@@ -6,43 +6,68 @@ permissions:
   contents: read
   actions: read
 jobs:
-  parity:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    container: cachyos/cachyos:latest
+  native-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Install disposable lab dependencies
-        run: |
-          sed -i '/^\[options\]/a DisableSandboxNetwork' /etc/pacman.conf
-          pacman -Syu --noconfirm --needed base-devel git python qt6-base qt6-declarative qt6-svg qt6-tools appstream-qt pacman pacman-contrib gnupg flatpak ostree elfutils vulkan-headers
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Require actual KVM host
+        run: |
+          test -c /dev/kvm
+          sudo test -r /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 e2fsprogs
       - uses: actions/download-artifact@v4
         with:
           name: software-stage
           run-id: 52942864457
           github-token: ${{ github.token }}
-          path: /tmp/stage
-      - name: Verify and install exact prior staged candidate in disposable container
+          path: stage
+      - name: Verify unchanged candidate and assemble disposable native guest
         shell: bash
         run: |
           set -Eeuo pipefail
-          cd /tmp/stage
-          sha256sum -c software-stage.sha256
-          tar -tzf software-stage.tar.gz > /tmp/ayusos-stage-list.txt
-          grep -Fx usr/lib/ayusos/software-commit /tmp/ayusos-stage-list.txt
-          tar -xzf software-stage.tar.gz -C /
-          useradd --create-home ayus-test
-          install -d -o ayus-test -g ayus-test /tmp/parity
-      - name: Historical configuration preservation and native CLI/ALPM differential
+          (cd stage; sha256sum -c software-stage.sha256)
+          docker pull cachyos/cachyos:latest
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' cachyos/cachyos:latest)
+          test -n "$image"
+          echo "ASSEMBLY_IMAGE $image"
+          trap 'docker rm -f ayus-native-parity >/dev/null 2>&1 || true' EXIT
+          docker run --name ayus-native-parity --privileged -v "$PWD:/src:ro" "$image" bash /src/tests/native-parity-assemble.sh 2>&1 | tee assembly.log
+          grep -Fx ASSEMBLY_COMPLETE assembly.log
+          mkdir native-root
+          docker export ayus-native-parity | sudo tar --numeric-owner -xf - -C native-root
+          docker rm ayus-native-parity
+          docker image rm "$image" || true
+          trap - EXIT
+          sudo install -m644 native-root/boot/vmlinuz-linux-cachyos kernel
+          sudo install -m644 native-root/boot/initramfs-linux-cachyos.img initramfs
+          truncate -s 12G guest.raw
+          sudo mkfs.ext4 -F -m 0 -d native-root guest.raw
+          sudo rm -rf -- native-root
+          df -h .
+      - name: Boot real kernel and execute identical CLI/ALPM signed fixture with Landlock
         shell: bash
         run: |
-          echo 'a3f0341ecda8e06d2dc58a78c6bc4e4be2cb5202ac70c426be3528e6e35e5f5f  tests/fixtures/ayusos-pacman-more-c0ea368.conf' | sha256sum -c -
-          bash tests/ayus_cli_parity_lab.sh /tmp/parity
+          set -Eeuo pipefail
+          sudo timeout 20m qemu-system-x86_64 -enable-kvm -cpu host -smp 3 -m 5120 -no-reboot -display none -serial stdio \
+            -kernel kernel -initrd initramfs \
+            -append "root=/dev/vda rootfstype=ext4 rw console=ttyS0,115200n8 systemd.unit=multi-user.target ayus_parity_lab panic=10" \
+            -drive if=virtio,format=raw,file=guest.raw -nic user,model=virtio-net-pci 2>&1 | tee serial.log
+          grep -E 'NATIVE_LANDLOCK_ABI [1-9][0-9]*' serial.log
+          grep -F NATIVE_FULL_PACMAN_SANDBOX_CONFIG_PASS serial.log
+          grep -F PARITY_SAME_APPROVED_SIGNED_PLAN_PASS serial.log
+          grep -F PARITY_CLI_AND_HELPER_SIGNED_FINAL_STATE_PASS serial.log
+          grep -F NATIVE_PARITY_ALL_PASS serial.log
+          grep -F 'NATIVE_PARITY_EXIT 0' serial.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cli-parity-evidence
-          path: /tmp/parity
+          name: native-cli-parity-evidence
+          path: |
+            assembly.log
+            serial.log
+            stage/software-stage.sha256
           retention-days: 7

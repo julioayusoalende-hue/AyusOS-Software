@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Disposable GitHub Arch container only. Validate the actual read-only plan
+# Disposable native CachyOS KVM guest only. Validate the actual read-only plan
 # exporter against a locally signed repository, not a mock of libalpm.
 set -euo pipefail
-[[ ( ${GITHUB_ACTIONS:-} == true || ( ${AYUS_DISPOSABLE_LAB:-} == yes && -e /.dockerenv ) ) && $(id -u) == 0 ]]
+[[ $(id -u) == 0 && $(hostname) == ayus-native-parity ]]
+grep -qw ayus_parity_lab /proc/cmdline
+[[ $(systemd-detect-virt) == kvm || $(systemd-detect-virt) == qemu ]]
+test ! -e /.dockerenv
+grep -qw landlock /sys/kernel/security/lsm
 out=$(realpath -- "${1:?Indica dónde guardar resultados de prueba}")
 test -x /usr/bin/ayusos-software-plan
 test -d /home/ayus-test
@@ -34,7 +38,6 @@ cat > /etc/pacman.conf <<CONF
 [options]
 Architecture = auto
 SigLevel = Required DatabaseRequired
-DisableSandboxNetwork
 [ayus-plan-lab]
 Server = file://$root/repo
 CONF
@@ -362,6 +365,8 @@ sed -i "/^Architecture/a ParallelDownloads = 10\nDownloadUser = alpm" /etc/pacma
 pacman-conf --repo ayus-plan-lab Server | grep -Fx "http://127.0.0.1:$port/secondary"
 pacman-conf DownloadUser | grep -Fx alpm
 pacman-conf ParallelDownloads | grep -Fx 10
+if pacman-conf | grep -E '^DisableSandbox'; then exit 1; fi
+echo NATIVE_FULL_PACMAN_SANDBOX_CONFIG_PASS
 # A historical known pending configuration is never executed or merged by
 # the transaction. Preserve any pre-existing real pacnew in the container.
 if [[ ! -e /etc/pacman.conf.pacnew ]]; then
