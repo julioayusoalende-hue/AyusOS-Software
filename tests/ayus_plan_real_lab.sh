@@ -119,11 +119,29 @@ grep -F '"reason":"cannot-read-system"' "$out/repo-plan-custom-missing.json"
 test ! -e "$root/custom-db/local/ALPM_DB_VERSION"
 mv "$root/custom-version" "$root/custom-db/local/ALPM_DB_VERSION"
 chmod 000 "$root/custom-db/local/ayus-plan-test-fixture-1.0-1/desc"
+runuser -u ayus-test -- test ! -r "$root/custom-db/local/ayus-plan-test-fixture-1.0-1/desc"
+# Current pacman can return a partial local inventory with exit 0; the
+# later libalpm plan still rejects the incomplete database. Record which
+# stage actually rejected this deliberately unreadable fixture.
+query_rc=0
+runuser -u ayus-test -- env LC_ALL=C /usr/bin/pacman --config /dev/null --root / --dbpath "$root/custom-db/" --logfile /dev/null -Q >"$out/custom-unreadable-local-query" 2>"$out/custom-unreadable-local-query.err" || query_rc=$?
+echo "CUSTOM_UNREADABLE_LOCAL_QUERY_EXIT $query_rc"
+cat "$out/custom-unreadable-local-query" "$out/custom-unreadable-local-query.err"
 rc=0
 runuser -u ayus-test -- env HOME=/home/ayus-test /usr/bin/ayusos-software-plan > "$out/repo-plan-custom-unreadable.json" || rc=$?
 test "$rc" = 5
 cat "$out/repo-plan-custom-unreadable.json"
-grep -F '"reason":"cannot-read-system"' "$out/repo-plan-custom-unreadable.json"
+python - "$out/repo-plan-custom-unreadable.json" "$query_rc" "$out/custom-unreadable-local-query.err" <<'PYUNREADABLE'
+import json,sys,pathlib
+r=json.load(open(sys.argv[1]))
+assert r["state"]=="unconfirmed" and "plan" not in r and "id" not in r,r
+if int(sys.argv[2]) or pathlib.Path(sys.argv[3]).read_text().strip():
+    assert r["reason"]=="cannot-read-system",r
+else:
+    assert r["reason"] in ("cannot-read-system","cannot-plan-upgrade"),r
+PYUNREADABLE
+pacman --config /dev/null --root / --dbpath /var/lib/pacman/ --logfile /dev/null -Q | cmp - "$root/before"
+test ! -e "$lock"
 cp -a "$root/lab-normal.conf" /etc/pacman.conf
 echo AYUSOS_RESOLVED_CUSTOM_DB_AND_LOCAL_READ_FAILURE_PASS
 # A live database lock means stop, never clear it or present stale results.
