@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           curl --fail --location --retry 3 'https://raw.githubusercontent.com/julioayusoalende-hue/AyusOS-Software/e817aa7bf669f0c7bf3220997da8e0dea7e279b9/src/softwaretray.cpp' -o /tmp/old-tray.cpp
           test "$(git hash-object /tmp/old-tray.cpp)" = 66b48a7117d1becaa9139606e934c7c1563baa93
-          g++ -std=c++23 -O2 /tmp/old-tray.cpp $(pkg-config --cflags --libs Qt6Widgets) -o /tmp/ayusos-software-tray-before
+          g++ -std=c++23 -O2 -fPIC /tmp/old-tray.cpp $(pkg-config --cflags --libs Qt6Widgets) -o /tmp/ayusos-software-tray-before
           mv /usr/lib/ayusos/software-restart /usr/lib/ayusos/software-restart.ayusos-test-backup
           trap 'mv -f /usr/lib/ayusos/software-restart.ayusos-test-backup /usr/lib/ayusos/software-restart' EXIT
           cat >/usr/lib/ayusos/software-restart <<'PY'
