@@ -315,6 +315,9 @@ struct LockedUpgrade {
         if (!addPackageFallbacks(h,*contract,plan)) return fail("alternativas de descarga no disponibles");
         alpm_logaction(h,"AyusOS","approved %s\n",id.toLatin1().constData());
         auto& observed=context.observation;
+        const auto cacheOwner=standardCacheOwner(h,*contract);
+        struct stat cacheIdentity{};
+        const bool snapshot=!retry.attempted && cacheOwner && ayusos::snapshotPartials(context.packages,*cacheOwner,cacheIdentity);
         if (alpm_option_set_eventcb(h,captureEvent,&context)!=0) return fail("eventos");
         if (alpm_option_set_logcb(h,captureError,&context)!=0) {
             alpm_option_set_eventcb(h,nullptr,nullptr);
@@ -330,14 +333,15 @@ struct LockedUpgrade {
                 // The old handle is still holding ALPM\x27s database lock. Move
                 // only the exact affected package partials, not signatures or
                 // other cache entries. No re-entry after any mutation or other error.
-                if (!retry.attempted && retrieveErrno && !observed.otherError) {
-                    const auto cacheOwner=standardCacheOwner(h,*contract);
-                    if (cacheOwner && retry.quarantine.moveAffected(context.packages,*cacheOwner)) {
+                const bool rangeObserved=std::ranges::any_of(context.packages,[](const auto& pkg){return pkg.rangeFailure;});
+                if (!retry.attempted && retrieveErrno && !observed.otherError && rangeObserved) {
+                    if (snapshot && retry.quarantine.moveAffected(context.packages,*cacheOwner,cacheIdentity)) {
                         retry.filenames=filenames;
                         retry.attempted=true;
-                        std::fprintf(stderr,"AyusOS: descarga parcial incompatible; se ha apartado de forma segura. Se comprobará la misma propuesta firmada y se descargará desde cero una sola vez.\n");
+                        std::fprintf(stderr,"AyusOS: descarga parcial incompatible; se ha descartado o apartado de forma segura. Se comprobará la misma propuesta firmada y se descargará desde cero una sola vez.\n");
                         return 8; // internal transition only, never exposed to the UI
                     }
+                    std::fputs(snapshot?"AyusOS: no se pudo comprobar una descarga parcial previa segura; no se repetirá automáticamente.\n":"AyusOS: la caché no es la estándar segura; no se modificará ni se repetirá automáticamente.\n",stderr);
                 }
                 std::fprintf(stderr,"AyusOS: fallo de descarga antes de instalar paquetes (%s). No se inició la instalación. Comprueba los mirrors y vuelve a preparar la actualización completa.\n",alpm_strerror(err));
                 // Distinct failure, never an "applied" result. The unprivileged

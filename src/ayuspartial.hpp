@@ -21,6 +21,9 @@ inline bool packageArchiveName(std::string_view name) noexcept {
 struct RangePackage {
     std::string filename;
     bool rangeFailure=false;
+    bool initialSafe=false;
+    bool initialUnsafe=false;
+    struct stat initial{};
 };
 class ScopedFd {
     int fd_=-1;
@@ -56,7 +59,42 @@ inline bool sameInode(const struct stat& a,const struct stat& b) noexcept {
         a.st_uid==b.st_uid && a.st_nlink==b.st_nlink && a.st_size==b.st_size &&
         a.st_ctim.tv_sec==b.st_ctim.tv_sec && a.st_ctim.tv_nsec==b.st_ctim.tv_nsec;
 }
-// Created only inside ALPM's held transaction lock, after a failed retrieval
+// Record the known, exact pre-transaction partials before ALPM may move or
+// discard them. Do not edit the cache here.
+inline bool snapshotPartials(std::vector<RangePackage>& packages,uid_t owner,struct stat& cacheIdentity) {
+    ScopedFd cache(secureCacheDirectory());
+    if(cache.get()<0 || fstat(cache.get(),&cacheIdentity)!=0)return false;
+    for(auto& pkg:packages) {
+        if(!packageArchiveName(pkg.filename)){pkg.initialUnsafe=true;continue;}
+        const auto part=pkg.filename+".part";
+        struct stat st{}, full{};
+        if(fstatat(cache.get(),pkg.filename.c_str(),&full,AT_SYMLINK_NOFOLLOW)==0) continue;
+        if(errno!=ENOENT){pkg.initialUnsafe=true;continue;}
+        if(fstatat(cache.get(),part.c_str(),&st,AT_SYMLINK_NOFOLLOW)!=0){
+            if(errno!=ENOENT)pkg.initialUnsafe=true;
+            continue;
+        }
+        if(!eligiblePartial(st,owner)){pkg.initialUnsafe=true;continue;}
+        pkg.initialSafe=true;
+        pkg.initial=st;
+    }
+    return true;
+}
+inline bool sameObject(const struct stat& a,const struct stat& b) noexcept {
+    return a.st_dev==b.st_dev && a.st_ino==b.st_ino;
+}
+enum class PartialRecovery { Skip, AlreadyDiscarded, Quarantine, Deny };
+// Also used by the bounded unit fixture. The caller has already checked
+// the cache path, and a failed stat error other than ENOENT is denied.
+inline PartialRecovery partialRecovery(const RangePackage& pkg,const struct stat* current,uid_t owner) noexcept {
+    if(!pkg.rangeFailure)return PartialRecovery::Skip;
+    if(pkg.initialUnsafe || !packageArchiveName(pkg.filename))return PartialRecovery::Deny;
+    if(!pkg.initialSafe)return PartialRecovery::Skip;
+    if(!current)return PartialRecovery::AlreadyDiscarded;
+    if(!eligiblePartial(*current,owner) || !sameObject(pkg.initial,*current))return PartialRecovery::Deny;
+    return PartialRecovery::Quarantine;
+}
+ // Created only inside ALPM's held transaction lock, after a failed retrieval
 // and before any hook or package operation. A failed retry leaves the old
 // partial in a root-only directory for recovery; no completed archive is touched.
 class PartialQuarantine {
@@ -65,31 +103,42 @@ class PartialQuarantine {
     std::string dirname;
     std::vector<Entry> entries;
 public:
-    bool moveAffected(const std::vector<RangePackage>& packages,uid_t downloadUser) {
+    bool moveAffected(const std::vector<RangePackage>& packages,uid_t downloadUser,const struct stat& cacheIdentity) {
         cache.reset(secureCacheDirectory());
-        if(cache.get()<0) return false;
+        struct stat currentCache{};
+        if(cache.get()<0 || fstat(cache.get(),&currentCache)!=0 || !sameObject(cacheIdentity,currentCache)) return false;
+        bool disappeared=false;
         // Bound both the number of affected paths and retained partial data.
         std::uint64_t total=0;
         for(const auto& pkg:packages) {
             if(!pkg.rangeFailure) continue;
-            if(!packageArchiveName(pkg.filename)) return false;
+            if(!packageArchiveName(pkg.filename) || pkg.initialUnsafe) return false;
+            // No safe predownload partial: never infer a recovery from a
+            // generic 416 on a fresh transfer.
+            if(!pkg.initialSafe) continue;
             const auto part=pkg.filename+".part";
             // Completed archives, signatures, unrelated files and other caches
             // are outside this operation. If ALPM removed the failed part
-            // already, there is nothing to recover here.
+            // already, the observed predownload partial is gone and the next
+            // revalidated attempt is necessarily fresh. Pacman 7.1 sets
+            // unlink_on_fail on exhausted HTTP errors; do not require a file
+            // which libalpm has already discarded.
             struct stat st{}, full{};
             if(fstatat(cache.get(),pkg.filename.c_str(),&full,AT_SYMLINK_NOFOLLOW)==0) continue;
             if(errno!=ENOENT) return false;
             if(fstatat(cache.get(),part.c_str(),&st,AT_SYMLINK_NOFOLLOW)!=0){
-                if(errno==ENOENT)continue;
+                if(errno==ENOENT){
+                    if(partialRecovery(pkg,nullptr,downloadUser)==PartialRecovery::AlreadyDiscarded)disappeared=true;
+                    continue;
+                }
                 return false;
             }
-            if(!eligiblePartial(st,downloadUser)) return false;
+            if(partialRecovery(pkg,&st,downloadUser)!=PartialRecovery::Quarantine) return false;
             if(entries.size()>=32 || static_cast<std::uint64_t>(st.st_size)>8ULL*1024*1024*1024-total) return false;
             total+=static_cast<std::uint64_t>(st.st_size);
             entries.push_back({part,st,false});
         }
-        if(entries.empty())return false;
+        if(entries.empty())return disappeared;
         dirname=".ayusos-range-"+std::to_string(getpid());
         // Never reuse a previous quarantine, even if a PID has been recycled.
         if(mkdirat(cache.get(),dirname.c_str(),0700)!=0)return false;

@@ -166,6 +166,10 @@ news=/usr/lib/ayusos/software-preflight.py
 [[ ! -e "$doctor" && ! -L "$doctor" && -x "$helper" ]]
 cp -a "$news" "$root/news"
 restore_lab() {
+    if [[ -f "$root/range-http.log" ]]; then cp "$root/range-http.log" "$out/range-http.log"; fi
+    if [[ -n ${archive:-} && "$archive" == ayus-plan-test-fixture-* ]]; then
+        stat -c "%n %F %s %a %u %i" /var/cache/pacman/pkg/"$archive"* >"$out/range-final-cache.log" 2>&1 || true
+    fi
     if [[ -n ${mirror_server_pid:-} ]]; then kill "$mirror_server_pid" 2>/dev/null || true; wait "$mirror_server_pid" 2>/dev/null || true; fi
     if [[ -n ${hook_owned:-} ]]; then rm -f -- "$hook"; fi
     cp -a "$root/news" "$news"
@@ -361,8 +365,12 @@ chmod 644 "$cache/$archive.part"
 printf 'unrelated sentinel' >"$cache/ayusos-unrelated-sentinel.pkg.tar.zst.part"
 sha256sum "$cache/ayusos-unrelated-sentinel.pkg.tar.zst.part" >"$root/unrelated.sha"
 prepare_range_plan
-"$helper" "$id" "$digest" >"$out/range-applied.json" 2>"$out/range-applied.log"
+stat -c "%n %F %s %a %u %i" "$cache/$archive.part" >"$out/range-initial-cache.log"
+rc=0
+"$helper" "$id" "$digest" >"$out/range-applied.json" 2>"$out/range-applied.log" || rc=$?
 cat "$out/range-applied.log"
+cat "$root/range-http.log"
+test "$rc" = 0
 grep -F 'HTTP 416' "$out/range-applied.log"
 grep -F 'descarga parcial incompatible' "$out/range-applied.log"
 test "$(grep -Fc 'descarga parcial incompatible' "$out/range-applied.log")" = 1
@@ -414,7 +422,9 @@ rc=0
 "$helper" "$id" "$digest" >"$out/range-custom.json" 2>"$out/range-custom.log" || rc=$?
 test "$rc" = 6
 if grep -F 'descarga parcial incompatible' "$out/range-custom.log"; then exit 1; fi
-sha256sum -c "$root/custom-part.sha"
+if [[ -e "$root/custom-cache/$archive.part" ]]; then sha256sum -c "$root/custom-part.sha"; else echo CUSTOM_PART_DISCARDED_BY_ALPM; fi
+# The helper must never quarantine or rewrite anything in this custom cache.
+if find "$root/custom-cache" -maxdepth 1 -name ".ayusos-range-*" | grep -q .; then exit 1; fi
 pacman -Q | cmp - "$root/range-before"
 cp -a "$root/range-default.conf" /etc/pacman.conf
 prepare_range_plan
