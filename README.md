@@ -9,7 +9,7 @@
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Linux/wiki">Wiki y ayuda</a> ·
     <a href="https://github.com/julioayusoalende-hue/AyusOS-Software/tree/ayusos-development">Desarrollo</a>
   </p>
-  <img alt="Estado: estable 0.1.4" src="https://img.shields.io/badge/estado-estable%200.1.4-green">
+  <img alt="Estado: estable 0.1.5" src="https://img.shields.io/badge/estado-estable%200.1.5-green">
   <img alt="Licencia GPL v3 o posterior" src="https://img.shields.io/badge/licencia-GPL--3.0%2B-blue">
 </div>
 
@@ -49,7 +49,7 @@ La sencillez de uso de gestores gráficos como Pamac es una referencia para la e
 
 La confirmación ordinaria debe ser sencilla. Las excepciones, como cambios de permisos, recetas comunitarias que requieren revisión, conflictos de paquetes o reinicios del equipo, deben tratarse con claridad. Automatizar no significa aceptar cualquier cambio sin comprobarlo ni eliminar las posibilidades de recuperación.
 
-## Versión estable 0.1.4
+## Versión estable 0.1.5
 
 > **Disponible en AyusOS Rolling mediante la actualización firmada del sistema.** No es necesario reinstalar ni instalar manualmente el fork.
 
@@ -64,6 +64,10 @@ La versión 0.1.4 añade una reparación guiada cuando no se puede descargar el 
 No cambia listas personalizadas u ordenadas por herramientas de clasificación, no fuerza propuestas pendientes `.pacnew` ni omite firmas. Si no puede validar una alternativa oficial y compatible, se detiene sin cambios. No corrige cualquier tipo de fallo de red o configuración. La cancelación no escribe cambios y, si falla la validación posterior, se restaura la configuración anterior.
 
 [Prueba real de la reparación guiada y recuperación del índice en Plasma](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/52847787043) · [Publicación firmada 0.1.4](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52852848791) · [Actualización pública verificada](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/52853183649).
+
+**Nueva versión 0.1.5 (disponible por Pacman).** Corrige el aviso falso «No se pudo confirmar la operación» al finalizar una actualización cuando el comprobador aún tiene una consulta o mantenimiento en curso. La revisión automática de reinicios espera hasta cinco minutos y vuelve a consultar únicamente el estado; nunca reintenta un reinicio ni una acción. Si la espera se prolonga, las recomendaciones quedan en **Reinicios pendientes** de la bandeja. Los errores reales siguen mostrando su aviso y los reinicios de equipo o servicios continúan siendo voluntarios. La compilación Release elimina información de depuración innecesaria y libera unos 175 MiB de espacio al actualizar desde el paquete anterior. La ISO Rolling 2.5 publicada no se ha sustituido: basta con actualizar el sistema.
+
+[Prueba real de actualización y revisión de reinicios en Plasma](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/53024559158) · [Paquete Release y 42 pruebas](https://github.com/julioayusoalende-hue/AyusOS-Linux/actions/runs/53015106245) · [Publicación firmada 0.1.5](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/53028170040) · [Actualización pública verificada](https://github.com/julioayusoalende-hue/AyusOS-Rolling/actions/runs/53028463587) · [Código exacto](https://github.com/julioayusoalende-hue/AyusOS-Software/tree/ebe14e3681a672ed9440ea39f7a98df0ad777fee).
 
 El apartado Mantenimiento separa la limpieza de caché, las dependencias huérfanas y los componentes Flatpak sin uso de la actualización normal. Se mantiene la revisión de recetas AUR cuando procede, la comprobación de firmas y espacio, la confirmación de las intervenciones sensibles y el aplazamiento voluntario de reinicios de equipo o servicios compatibles.
 
