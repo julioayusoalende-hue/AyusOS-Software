@@ -1,0 +1,48 @@
+name: AyusOS HTTP416 native CLI parity (test only)
+on:
+  push:
+    branches: [dot/http416-cli-parity]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: cachyos/cachyos:latest
+    steps:
+      - name: Install disposable lab dependencies
+        run: |
+          sed -i '/^\[options\]/a DisableSandboxNetwork' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed base-devel git python qt6-base qt6-declarative qt6-svg qt6-tools appstream-qt pacman pacman-contrib gnupg flatpak ostree elfutils vulkan-headers
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: software-stage
+          run-id: 52942864457
+          github-token: ${{ github.token }}
+          path: /tmp/stage
+      - name: Verify and install exact prior staged candidate in disposable container
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cd /tmp/stage
+          sha256sum -c software-stage.sha256
+          tar -tzf software-stage.tar.gz > /tmp/ayusos-stage-list.txt
+          grep -Fx usr/lib/ayusos/software-commit /tmp/ayusos-stage-list.txt
+          tar -xzf software-stage.tar.gz -C /
+          useradd --create-home ayus-test
+          install -d -o ayus-test -g ayus-test /tmp/parity
+      - name: Historical configuration preservation and native CLI/ALPM differential
+        shell: bash
+        run: |
+          echo 'a3f0341ecda8e06d2dc58a78c6bc4e4be2cb5202ac70c426be3528e6e35e5f5f  tests/fixtures/ayusos-pacman-more-c0ea368.conf' | sha256sum -c -
+          bash tests/ayus_cli_parity_lab.sh /tmp/parity
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cli-parity-evidence
+          path: /tmp/parity
+          retention-days: 7
